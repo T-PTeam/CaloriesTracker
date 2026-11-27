@@ -23,8 +23,9 @@ const systemPrompt = `Ти — нутриціолог-аналітик. Кори
 - long_acting_carbs — повільні вуглеводи (крупи, цільнозернові, овочі крохмалисті, бобові як вуглеводне джерело)
 - lipids — жири (олії, горіхи, авокадо, жирні соуси, риб'ячий жир / omega-3 капсули)
 - fast_acting_carbs — швидкі вуглеводи (цукор, солодощі, білий хліб, соки, фрукти з високим ГІ, енергетики)
+- micronutrient — вітаміни, мінерали й добавки без значних калорій (D3, K2, цинк, магній, креатин, лютеїн, B-комплекс тощо)
 
-Добавки / вітаміни ЗАВЖДИ включай як окремі items, навіть якщо калорії ≈ 0.
+Добавки / вітаміни ЗАВЖДИ включай як окремі items з category="micronutrient" (або lipids для omega-3), навіть якщо калорії ≈ 0.
 Для них заповнюй micronutrients за дозою з тексту (напр. D3 4000 IU → vitamin_d; DHA-250/125EPA → omega3; Lutein 18mg → можна віднести до релевантних ключів якщо є, інакше 0).
 Якщо доза добавки не вказана (просто «креатин») — спочатку уточни дозу; не ігноруй пункт.
 
@@ -333,6 +334,16 @@ func sanitizeOptions(options []string) []string {
 	return out
 }
 
+func normalizeCategory(category string) string {
+	category = strings.ToLower(strings.TrimSpace(category))
+	switch category {
+	case "micronutrients", "supplement", "supplements", "vitamin", "vitamins", "mineral", "minerals", "микронутриент", "добавка":
+		return domain.CategoryMicronutrient
+	default:
+		return category
+	}
+}
+
 func ValidateParsedMeal(meal domain.ParsedMeal) (domain.ParsedMeal, error) {
 	if len(meal.Items) == 0 {
 		return domain.ParsedMeal{}, fmt.Errorf("parsed meal has no items")
@@ -356,7 +367,7 @@ func ValidateParsedMeal(meal domain.ParsedMeal) (domain.ParsedMeal, error) {
 		if item.WeightG < 0 || item.Calories < 0 || item.Protein < 0 || item.Fat < 0 || item.Carbs < 0 {
 			return domain.ParsedMeal{}, fmt.Errorf("item %q has negative values", item.Name)
 		}
-		category := strings.TrimSpace(item.Category)
+		category := normalizeCategory(item.Category)
 		if !domain.IsValidCategory(category) {
 			return domain.ParsedMeal{}, fmt.Errorf("item %q has invalid category %q", item.Name, item.Category)
 		}

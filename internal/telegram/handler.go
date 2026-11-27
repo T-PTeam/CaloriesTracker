@@ -429,7 +429,7 @@ func msgLanguageSaved(lang string) string {
 	if lang == domain.LangEN {
 		return "Language saved: English.\n\nSend what you ate as text — I’ll count calories, macros and micros.\nVitamins and supplements are fine too.\nYou can mention the day, e.g. “yesterday I ate steak”.\n\nCommands: /help, /language\nWebsite always available after /start."
 	}
-	return "Мову збережено: українська.\n\nНадішли що з'їв текстом — порахую калорії, БЖВ і мікронутрієнти.\nВітаміни й добавки теж можна.\nМожна вказати день, наприклад: «вчора з'їв стейк».\n\nКоманди: /help, /language\nПосилання на сайт завжди в /start."
+	return "Мову збережено: українська.\n\nНадішли текстом, що з'їв — порахую калорії, БЖВ, вітаміни й мінерали.\nДобавки теж можна.\nМожна вказати день, наприклад: «вчора з'їв стейк».\n\nКоманди: /help, /language\nПосилання на сайт завжди в /start."
 }
 
 func msgLanguageSavedShort(lang string) string {

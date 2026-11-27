@@ -48,10 +48,10 @@ export type ProfileInput = {
 
 export const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string }[] = [
   { value: 'sedentary', label: 'Сидячий спосіб життя' },
-  { value: 'light', label: 'Легка активність (1–3 р/тиж)' },
-  { value: 'moderate', label: 'Помірна активність (3–5 р/тиж)' },
-  { value: 'active', label: 'Висока активність (6–7 р/тиж)' },
-  { value: 'very_active', label: 'Дуже висока / фізична робота' },
+  { value: 'light', label: 'Легка активність (1–3×/тиж)' },
+  { value: 'moderate', label: 'Помірна активність (3–5×/тиж)' },
+  { value: 'active', label: 'Висока активність (6–7×/тиж)' },
+  { value: 'very_active', label: 'Дуже висока або фізична робота' },
 ];
 
 export const SEX_OPTIONS: { value: Sex; label: string }[] = [

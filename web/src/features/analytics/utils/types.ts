@@ -19,13 +19,14 @@ export type StatsSummary = {
 };
 
 export type MealCategory =
-  'high_quality_protein' | 'long_acting_carbs' | 'lipids' | 'fast_acting_carbs';
+  'high_quality_protein' | 'long_acting_carbs' | 'lipids' | 'fast_acting_carbs' | 'micronutrient';
 
 export const MEAL_CATEGORIES: { value: MealCategory; label: string }[] = [
   { value: 'high_quality_protein', label: 'Якісний білок' },
   { value: 'long_acting_carbs', label: 'Повільні вуглеводи' },
   { value: 'lipids', label: 'Жири' },
   { value: 'fast_acting_carbs', label: 'Швидкі вуглеводи' },
+  { value: 'micronutrient', label: 'Мікронутрієнт' },
 ];
 
 export type MealItem = {

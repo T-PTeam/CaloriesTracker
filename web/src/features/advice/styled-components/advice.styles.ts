@@ -6,11 +6,18 @@ export const AdviceCard = styled.aside`
   border-top: 1px solid ${theme.colors.line};
 `;
 
+export const MicrosCard = styled.div`
+  padding: 0.25rem 0 0.5rem;
+`;
+
 export const DayStrip = styled.div`
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.45rem;
   margin-bottom: 0.85rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+  scrollbar-width: thin;
 `;
 
 export const DayChip = styled.button<{ $active?: boolean }>`
@@ -78,16 +85,9 @@ export const SummaryLine = styled.p`
 
 export const NutrientList = styled.div`
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.55rem 0.5rem;
-  margin-bottom: 1rem;
-  max-height: 22rem;
-  overflow: auto;
-  padding-right: 0.15rem;
-
-  @media (max-width: 420px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.65rem 0.85rem;
+  margin-bottom: 0.5rem;
 `;
 
 export const NutrientCell = styled.div<{ $open?: boolean }>`

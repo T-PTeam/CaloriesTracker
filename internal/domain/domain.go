@@ -10,6 +10,7 @@ const (
 	CategoryLongActingCarbs    = "long_acting_carbs"
 	CategoryLipids             = "lipids"
 	CategoryFastActingCarbs    = "fast_acting_carbs"
+	CategoryMicronutrient      = "micronutrient"
 )
 
 var ValidCategories = map[string]struct{}{
@@ -17,6 +18,7 @@ var ValidCategories = map[string]struct{}{
 	CategoryLongActingCarbs:    {},
 	CategoryLipids:             {},
 	CategoryFastActingCarbs:    {},
+	CategoryMicronutrient:      {},
 }
 
 func IsValidCategory(category string) bool {

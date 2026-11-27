@@ -32,12 +32,13 @@ type MealFormProps = {
 
 const CATEGORY_OPTIONS: {
   value: MealCategory;
-  labelKey: 'catProtein' | 'catSlowCarbs' | 'catLipids' | 'catFastCarbs';
+  labelKey: 'catProtein' | 'catSlowCarbs' | 'catLipids' | 'catFastCarbs' | 'catMicronutrient';
 }[] = [
   { value: 'high_quality_protein', labelKey: 'catProtein' },
   { value: 'long_acting_carbs', labelKey: 'catSlowCarbs' },
   { value: 'lipids', labelKey: 'catLipids' },
   { value: 'fast_acting_carbs', labelKey: 'catFastCarbs' },
+  { value: 'micronutrient', labelKey: 'catMicronutrient' },
 ];
 
 function emptyItem(): MealItemInput {

@@ -204,13 +204,18 @@ func WebAppRedirect(webAppURL, status string) string {
 	}
 	u, err := url.Parse(base)
 	if err != nil {
-		return base + "/?health=" + url.QueryEscape(status)
+		return base + "/app/body?health=" + url.QueryEscape(status)
 	}
 	q := u.Query()
 	q.Set("health", status)
 	u.RawQuery = q.Encode()
-	if u.Path == "" {
-		u.Path = "/"
+	path := strings.TrimRight(u.Path, "/")
+	if path == "" || path == "/" {
+		u.Path = "/app/body"
+	} else if !strings.HasSuffix(path, "/app/body") {
+		u.Path = path + "/app/body"
+	} else {
+		u.Path = path
 	}
 	return u.String()
 }

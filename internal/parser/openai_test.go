@@ -86,6 +86,62 @@ func TestDecodeAndValidate_InvalidCategory(t *testing.T) {
 	}
 }
 
+func TestDecodeParseResult_MicronutrientCategory(t *testing.T) {
+	content := `{
+  "status": "ok",
+  "total_calories": 0,
+  "total_protein": 0,
+  "total_fat": 0,
+  "total_carbs": 0,
+  "eaten_at": "2026-11-28",
+  "items": [{
+    "name": "Цинк піколінат",
+    "weight_g": 0,
+    "calories": 0,
+    "protein": 0,
+    "fat": 0,
+    "carbs": 0,
+    "category": "micronutrient",
+    "micronutrients": {"zinc": 15}
+  }]
+}`
+	result, err := DecodeParseResult(content)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Meal.Items[0].Category != "micronutrient" {
+		t.Fatalf("expected micronutrient category, got %q", result.Meal.Items[0].Category)
+	}
+}
+
+func TestDecodeParseResult_NormalizesSupplementAlias(t *testing.T) {
+	content := `{
+  "status": "ok",
+  "total_calories": 0,
+  "total_protein": 0,
+  "total_fat": 0,
+  "total_carbs": 0,
+  "eaten_at": "2026-11-28",
+  "items": [{
+    "name": "D3",
+    "weight_g": 0,
+    "calories": 0,
+    "protein": 0,
+    "fat": 0,
+    "carbs": 0,
+    "category": "supplement",
+    "micronutrients": {"vitamin_d": 100}
+  }]
+}`
+	result, err := DecodeParseResult(content)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Meal.Items[0].Category != "micronutrient" {
+		t.Fatalf("expected normalized micronutrient, got %q", result.Meal.Items[0].Category)
+	}
+}
+
 func TestDecodeParseResult_Clarification(t *testing.T) {
 	content := `{
   "status": "needs_clarification",

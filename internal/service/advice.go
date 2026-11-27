@@ -123,12 +123,12 @@ func (s *AdviceService) Generate(ctx context.Context, userID int64) (*domain.Dai
 func FallbackAdvice(lang string, meals int) string {
 	if lang == domain.LangEN {
 		if meals == 0 {
-			return "No meals logged yesterday\n- Log breakfast, lunch and dinner with grams\n- Open the dashboard micros panel after logging\n- Keep reminders on so evenings are covered"
+			return "No meals logged yesterday\n- Log breakfast, lunch and dinner with grams\n- Open vitamins and minerals on the dashboard after logging\n- Keep the 9pm reminder on"
 		}
-		return "Quick check\n- Keep logging meals with grams\n- Review protein vs target on the trend chart\n- Check micronutrient gaps in the side panel"
+		return "Quick check\n- Keep logging meals with grams\n- Compare protein to your target on the trend chart\n- Check vitamin and mineral gaps under the chart"
 	}
 	if meals == 0 {
-		return "Вчора не було записів\n- Залогуй сніданок, обід і вечерю з грамами\n- Після логу відкрий панель мікронутрієнтів\n- Залиш нагадування о 21:00 увімкненим"
+		return "Вчора не було записів\n- Запиши сніданок, обід і вечерю з грамами\n- Після запису відкрий розділ вітамінів і мінералів\n- Залиш нагадування о 21:00 увімкненим"
 	}
-	return "Швидка перевірка\n- Продовжуй логувати страви з грамами\n- Звір білок із ціллю на тренді\n- Переглянь прогалини мікронутрієнтів у бічній панелі"
+	return "Швидка перевірка\n- Продовжуй записувати страви з грамами\n- Звір білок із нормою на графіку динаміки\n- Переглянь нестачу вітамінів і мінералів під графіком"
 }

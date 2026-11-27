@@ -7,7 +7,9 @@ import {
   reorderMeals,
   updateMeal,
 } from '../apiService/analyticsApi';
+import { Link } from 'react-router-dom';
 import { CaloriesChart } from '../components/CaloriesChart';
+import { AppNav } from '../components/AppNav';
 import { MealHistory } from '../components/MealHistory';
 import { PeriodSelector } from '../components/PeriodSelector';
 import { TotalsRow } from '../components/TotalsRow';
@@ -25,13 +27,13 @@ import {
   UserMeta,
 } from '../styled-components/analytics.styles';
 import { AdvicePanel } from '../../advice/components/AdvicePanel';
+import { MicrosPanel } from '../../advice/components/MicrosPanel';
 import { fetchLatestAdvice, fetchMicroStats } from '../../advice/apiService/adviceApi';
 import type { DailyAdvice, MicroStatsSummary } from '../../advice/utils/types';
 import {
   dayKeyToRangeISO,
   fillDailySeries,
   getPeriodDayCount,
-  getPeriodRange,
   shiftDayKey,
   todayKeyInKyiv,
 } from '../utils/format';
@@ -39,7 +41,6 @@ import type { Meal, MealItemInput, PeriodKey, StatsSummary } from '../utils/type
 import type { PublicUser } from '../../auth/utils/types';
 import { ProfileForm } from '../../profile/components/ProfileForm';
 import type { DailyTargets } from '../../profile/utils/types';
-import { BodyPanel } from '../../body/components/BodyPanel';
 import { LanguageSwitcher } from '../../../i18n/LanguageSwitcher';
 import { useI18n } from '../../../i18n/I18nProvider';
 
@@ -55,10 +56,14 @@ function presetKeys(period: Exclude<PeriodKey, 'custom'>) {
   return { fromKey, toKey };
 }
 
+function isValidRange(from: string, to: string) {
+  return Boolean(from && to && from <= to);
+}
+
 export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
   const { t } = useI18n();
-  const [period, setPeriod] = useState<PeriodKey>('7d');
-  const [customFrom, setCustomFrom] = useState(() => presetKeys('7d').fromKey);
+  const [period, setPeriod] = useState<PeriodKey>('30d');
+  const [customFrom, setCustomFrom] = useState(() => presetKeys('30d').fromKey);
   const [customTo, setCustomTo] = useState(() => todayKeyInKyiv());
   const [appliedCustom, setAppliedCustom] = useState<{ from: string; to: string } | null>(null);
   const [summary, setSummary] = useState<StatsSummary | null>(null);
@@ -76,15 +81,12 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
     if (period === 'custom' && appliedCustom) {
       return { fromKey: appliedCustom.from, toKey: appliedCustom.to };
     }
-    return presetKeys(period === 'custom' ? '7d' : period);
+    return presetKeys(period === 'custom' ? '30d' : period);
   }, [period, appliedCustom]);
 
   useEffect(() => {
     let cancelled = false;
-    const { from, to } =
-      period === 'custom' && appliedCustom
-        ? getPeriodRange('custom', appliedCustom)
-        : dayKeyToRangeISO(rangeKeys.fromKey, rangeKeys.toKey);
+    const { from, to } = dayKeyToRangeISO(rangeKeys.fromKey, rangeKeys.toKey);
 
     setError(null);
 
@@ -120,7 +122,7 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [period, appliedCustom, rangeKeys, onLogout, reloadKey, t]);
+  }, [rangeKeys, onLogout, reloadKey, t]);
 
   function handlePresetChange(next: Exclude<PeriodKey, 'custom'>) {
     setPeriod(next);
@@ -130,12 +132,34 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
     setAppliedCustom(null);
   }
 
-  function handleApplyCustom() {
-    if (!customFrom || !customTo || customFrom > customTo) {
+  function applyCustomRange(from: string, to: string) {
+    if (!isValidRange(from, to)) {
       return;
     }
-    setAppliedCustom({ from: customFrom, to: customTo });
+    setCustomFrom(from);
+    setCustomTo(to);
+    setAppliedCustom({ from, to });
     setPeriod('custom');
+  }
+
+  function handleCustomFromChange(value: string) {
+    setCustomFrom(value);
+    if (isValidRange(value, customTo)) {
+      setAppliedCustom({ from: value, to: customTo });
+      setPeriod('custom');
+    }
+  }
+
+  function handleCustomToChange(value: string) {
+    setCustomTo(value);
+    if (isValidRange(customFrom, value)) {
+      setAppliedCustom({ from: customFrom, to: value });
+      setPeriod('custom');
+    }
+  }
+
+  function handleApplyCustom() {
+    applyCustomRange(customFrom, customTo);
   }
 
   async function handleCreate(payload: {
@@ -175,7 +199,9 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
   return (
     <PageShell>
       <TopBar>
-        <Brand>{t('brand')}</Brand>
+        <Brand as={Link} to="/">
+          {t('brand')}
+        </Brand>
         <UserMeta>
           <LanguageSwitcher showLabel />
           <span>{user.email}</span>
@@ -184,6 +210,7 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
           </GhostButton>
         </UserMeta>
       </TopBar>
+      <AppNav active="analytics" />
       <Lead>{t('analyticsLead')}</Lead>
 
       <Section>
@@ -197,8 +224,8 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
         customFrom={customFrom}
         customTo={customTo}
         onPresetChange={handlePresetChange}
-        onCustomFromChange={setCustomFrom}
-        onCustomToChange={setCustomTo}
+        onCustomFromChange={handleCustomFromChange}
+        onCustomToChange={handleCustomToChange}
         onApplyCustom={handleApplyCustom}
       />
 
@@ -207,25 +234,22 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
 
       {summary ? (
         <>
+          <TotalsRow summary={summary} targets={targets} />
           <DashboardSplit>
-            <div>
-              <TotalsRow summary={summary} targets={targets} />
-              <Section>
-                <SectionTitle>{t('trendTitle')}</SectionTitle>
-                <SectionLead>{t('trendLead')}</SectionLead>
-                <CaloriesChart daily={chartDaily} targets={targets} />
-              </Section>
-            </div>
+            <Section>
+              <SectionTitle>{t('trendTitle')}</SectionTitle>
+              <SectionLead>{t('trendLead')}</SectionLead>
+              <CaloriesChart daily={chartDaily} targets={targets} />
+            </Section>
             <Section>
               <SectionTitle>{t('adviceTitle')}</SectionTitle>
-              <AdvicePanel
-                micros={micros}
-                advice={advice}
-                onAdviceChange={setAdvice}
-                onUnauthorized={onLogout}
-              />
+              <AdvicePanel advice={advice} onAdviceChange={setAdvice} onUnauthorized={onLogout} />
             </Section>
           </DashboardSplit>
+          <Section>
+            <SectionTitle>{t('microsTitle')}</SectionTitle>
+            <MicrosPanel micros={micros} />
+          </Section>
           <Section>
             <SectionTitle>{t('historyTitle')}</SectionTitle>
             <SectionLead>
@@ -241,12 +265,6 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
           </Section>
         </>
       ) : null}
-
-      <Section>
-        <SectionTitle>{t('bodyTitle')}</SectionTitle>
-        <SectionLead>{t('bodyLead')}</SectionLead>
-        <BodyPanel from={rangeKeys.fromKey} to={rangeKeys.toKey} onUnauthorized={onLogout} />
-      </Section>
     </PageShell>
   );
 }

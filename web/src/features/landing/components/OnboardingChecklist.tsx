@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useI18n } from '../../../i18n/I18nProvider';
 import {
   CookieButton,
@@ -22,7 +23,9 @@ export function OnboardingChecklist() {
       <OnboardTitle>{t('onboardTitle')}</OnboardTitle>
       <OnboardList>
         <li>{telegramBotUrl ? <a href={telegramBotUrl}>{t('onboardBot')}</a> : t('onboardBot')}</li>
-        <li>{t('onboardProfile')}</li>
+        <li>
+          <Link to="/app/profile">{t('onboardProfile')}</Link>
+        </li>
       </OnboardList>
       <CookieButton
         type="button"

@@ -370,6 +370,8 @@ func categoryLabel(category, lang string) string {
 			return "fats"
 		case domain.CategoryFastActingCarbs:
 			return "fast carbs"
+		case domain.CategoryMicronutrient:
+			return "micronutrient"
 		default:
 			return category
 		}
@@ -383,6 +385,8 @@ func categoryLabel(category, lang string) string {
 		return "жири"
 	case domain.CategoryFastActingCarbs:
 		return "швидкі вугл."
+	case domain.CategoryMicronutrient:
+		return "мікронутрієнт"
 	default:
 		return category
 	}

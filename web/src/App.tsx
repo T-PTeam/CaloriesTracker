@@ -7,11 +7,13 @@ import { LoginPage } from './features/auth/page/LoginPage';
 import { RegisterPage } from './features/auth/page/RegisterPage';
 import { getStoredUser, getToken } from './features/auth/utils/session';
 import type { PublicUser } from './features/auth/utils/types';
+import { BodyPage } from './features/body/page/BodyPage';
 import { CookieBanner } from './features/landing/components/CookieBanner';
 import { OnboardingChecklist } from './features/landing/components/OnboardingChecklist';
 import { PageViews } from './features/landing/components/PageViews';
 import { LandingPage } from './features/landing/page/LandingPage';
 import { LegalPage } from './features/landing/page/LegalPage';
+import { ProfilePage } from './features/profile/page/ProfilePage';
 import { I18nProvider, useI18n } from './i18n/I18nProvider';
 import { isLocale, type Locale } from './i18n/messages';
 
@@ -76,7 +78,7 @@ function App() {
         <CookieBanner />
         <PageViews />
         <Routes>
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={<LandingOrHealthRedirect />} />
           <Route path="/privacy" element={<LegalPage kind="privacy" />} />
           <Route path="/terms" element={<LegalPage kind="terms" />} />
           <Route
@@ -103,11 +105,28 @@ function App() {
             path="/app"
             element={<AppRoute booting={booting} user={user} onLogout={handleLogout} />}
           />
+          <Route
+            path="/app/body"
+            element={<BodyRoute booting={booting} user={user} onLogout={handleLogout} />}
+          />
+          <Route
+            path="/app/profile"
+            element={<ProfileRoute booting={booting} user={user} onLogout={handleLogout} />}
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </I18nProvider>
     </BrowserRouter>
   );
+}
+
+function LandingOrHealthRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const health = params.get('health');
+  if (health && getToken()) {
+    return <Navigate to={`/app/body?health=${encodeURIComponent(health)}`} replace />;
+  }
+  return <LandingPage />;
 }
 
 function LoginRoute({ onSuccess }: { onSuccess: () => void }) {
@@ -158,6 +177,44 @@ function AppRoute({
       <AnalyticsPage user={user} onLogout={onLogout} />
     </>
   );
+}
+
+function BodyRoute({
+  booting,
+  user,
+  onLogout,
+}: {
+  booting: boolean;
+  user: PublicUser | null;
+  onLogout: () => void;
+}) {
+  const { t } = useI18n();
+  if (booting) {
+    return <p>{t('loading')}</p>;
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <BodyPage user={user} onLogout={onLogout} />;
+}
+
+function ProfileRoute({
+  booting,
+  user,
+  onLogout,
+}: {
+  booting: boolean;
+  user: PublicUser | null;
+  onLogout: () => void;
+}) {
+  const { t } = useI18n();
+  if (booting) {
+    return <p>{t('loading')}</p>;
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <ProfilePage user={user} onLogout={onLogout} />;
 }
 
 export default App;

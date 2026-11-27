@@ -69,7 +69,7 @@ export const PageShell = styled.main`
 
 export const DashboardSplit = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  grid-template-columns: minmax(0, 1.65fr) minmax(16rem, 22rem);
   gap: 1.75rem;
   align-items: start;
 
@@ -115,6 +115,30 @@ export const Brand = styled.p`
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.05;
+  color: inherit;
+  text-decoration: none;
+`;
+
+export const AppNavRow = styled.nav`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0 0 1.25rem;
+`;
+
+export const AppNavLink = styled.a<{ $active?: boolean }>`
+  color: ${({ $active }) => ($active ? theme.colors.ink : theme.colors.muted)};
+  text-decoration: none;
+  border: 1px solid ${({ $active }) => ($active ? theme.colors.accent : theme.colors.line)};
+  background: ${({ $active }) => ($active ? theme.colors.accentSoft : 'transparent')};
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.92rem;
+
+  &:hover {
+    border-color: ${theme.colors.accent};
+    color: ${theme.colors.ink};
+  }
 `;
 
 export const Lead = styled.p`
@@ -400,38 +424,99 @@ export const FormGrid = styled.div`
 
 export const FormField = styled.label`
   display: grid;
-  gap: 0.3rem;
+  gap: 0.4rem;
   color: ${theme.colors.muted};
   font-size: 0.88rem;
+  min-width: 0;
 `;
 
 export const FormInput = styled.input`
   width: 100%;
+  min-width: 0;
   border: 1px solid ${theme.colors.line};
-  border-radius: 0.5rem;
+  border-radius: 0.55rem;
   background: ${theme.colors.bgElevated};
   color: ${theme.colors.ink};
-  padding: 0.55rem 0.7rem;
+  padding: 0.65rem 0.85rem;
+  color-scheme: dark;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+
+  &[type='date'] {
+    min-height: 2.65rem;
+  }
+
+  &:hover {
+    border-color: rgba(62, 207, 142, 0.35);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: ${theme.colors.accent};
+    box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.16);
+  }
 `;
 
 export const FormSelect = styled.select`
   width: 100%;
+  min-width: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   border: 1px solid ${theme.colors.line};
-  border-radius: 0.5rem;
-  background: ${theme.colors.bgElevated};
+  border-radius: 0.55rem;
+  background-color: ${theme.colors.bgElevated};
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6.2L8 10l4-3.8' stroke='%239bb5a7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 1rem;
   color: ${theme.colors.ink};
-  padding: 0.55rem 0.7rem;
+  padding: 0.65rem 2.5rem 0.65rem 0.85rem;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+
+  &:hover {
+    border-color: rgba(62, 207, 142, 0.35);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: ${theme.colors.accent};
+    box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.16);
+  }
+
+  option {
+    background: ${theme.colors.bgElevated};
+    color: ${theme.colors.ink};
+  }
 `;
 
 export const FormTextarea = styled.textarea`
   width: 100%;
   min-height: 4.5rem;
   border: 1px solid ${theme.colors.line};
-  border-radius: 0.5rem;
+  border-radius: 0.55rem;
   background: ${theme.colors.bgElevated};
   color: ${theme.colors.ink};
-  padding: 0.55rem 0.7rem;
+  padding: 0.65rem 0.85rem;
   resize: vertical;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+
+  &:hover {
+    border-color: rgba(62, 207, 142, 0.35);
+  }
+
+  &:focus {
+    outline: none;
+    border-color: ${theme.colors.accent};
+    box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.16);
+  }
 `;
 
 export const ItemEditor = styled.div`

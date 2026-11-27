@@ -198,6 +198,8 @@ export function categoryLabel(category: MealCategory | string, locale: Locale = 
       return dict.catLipids;
     case 'fast_acting_carbs':
       return dict.catFastCarbs;
+    case 'micronutrient':
+      return dict.catMicronutrient;
     default:
       return category;
   }
