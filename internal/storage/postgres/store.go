@@ -495,13 +495,14 @@ func (s *Store) StatsSummary(ctx context.Context, userID int64, from, to time.Ti
 
 	const totalsQ = `
 SELECT
-  COALESCE(SUM(total_calories), 0),
-  COALESCE(SUM(total_protein), 0),
-  COALESCE(SUM(total_fat), 0),
-  COALESCE(SUM(total_carbs), 0),
-  COUNT(*)
-FROM meals
-WHERE user_id = $1 AND created_at >= $2 AND created_at < $3`
+  COALESCE(SUM(mi.calories), 0),
+  COALESCE(SUM(mi.protein), 0),
+  COALESCE(SUM(mi.fat), 0),
+  COALESCE(SUM(mi.carbs), 0),
+  COUNT(DISTINCT m.id)
+FROM meals m
+LEFT JOIN meal_items mi ON mi.meal_id = m.id
+WHERE m.user_id = $1 AND m.created_at >= $2 AND m.created_at < $3`
 
 	err := s.pool.QueryRow(ctx, totalsQ, userID, from, to).Scan(
 		&summary.TotalCalories,
@@ -516,14 +517,15 @@ WHERE user_id = $1 AND created_at >= $2 AND created_at < $3`
 
 	const dailyQ = `
 SELECT
-  (created_at AT TIME ZONE 'Europe/Kyiv')::date AS day,
-  COALESCE(SUM(total_calories), 0),
-  COALESCE(SUM(total_protein), 0),
-  COALESCE(SUM(total_fat), 0),
-  COALESCE(SUM(total_carbs), 0),
-  COUNT(*)
-FROM meals
-WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+  (m.created_at AT TIME ZONE 'Europe/Kyiv')::date AS day,
+  COALESCE(SUM(mi.calories), 0),
+  COALESCE(SUM(mi.protein), 0),
+  COALESCE(SUM(mi.fat), 0),
+  COALESCE(SUM(mi.carbs), 0),
+  COUNT(DISTINCT m.id)
+FROM meals m
+LEFT JOIN meal_items mi ON mi.meal_id = m.id
+WHERE m.user_id = $1 AND m.created_at >= $2 AND m.created_at < $3
 GROUP BY day
 ORDER BY day ASC`
 

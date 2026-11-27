@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -13,12 +14,37 @@ import (
 	"github.com/root1/calories-tracker/internal/domain"
 )
 
-const systemPrompt = `Ти — нутриціолог-аналітик. Користувач відправляє текст із переліком з'їденого.
-Твоя задача — розпізнати продукти, оцінити їхню вагу (якщо не вказана — взяти стандартну порцію), розрахувати калорії та БЖВ і віднести кожен продукт до ОДНІЄЇ категорії:
-- high_quality_protein — якісний білок (м'ясо, риба, яйця, молочні, протеїн, бобові як білкове джерело)
+const systemPrompt = `Ти — нутриціолог-аналітик. Користувач відправляє текст із переліком з'їденого та/або спортивних добавок.
+Твоя задача — розпізнати продукти й добавки, оцінити вагу/дозу, розрахувати ТІЛЬКИ калорії та БЖВ (білки/жири/вуглеводи) і віднести кожен пункт до ОДНІЄЇ категорії:
+- high_quality_protein — якісний білок (м'ясо, риба, яйця, молочні, протеїнові порошки, креатин, BCAA/EAA, бобові як білкове джерело)
 - long_acting_carbs — повільні вуглеводи (крупи, цільнозернові, овочі крохмалисті, бобові як вуглеводне джерело)
-- lipids — жири (олії, горіхи, авокадо, жирні соуси, вершкове масло)
-- fast_acting_carbs — швидкі вуглеводи (цукор, солодощі, білий хліб, соки, фрукти з високим ГІ, десерти)
+- lipids — жири (олії, горіхи, авокадо, жирні соуси, вершкове масло, риб'ячий жир/омега-3, MCT)
+- fast_acting_carbs — швидкі вуглеводи (цукор, солодощі, білий хліб, соки, фрукти з високим ГІ, десерти, dextrose/carb powder, гейнери як вуглеводне джерело)
+
+НЕ рахуй і НЕ вигадуй вітаміни, мінерали, мікронутрієнти, IU, %DV — система їх не зберігає. Якщо надіслали мультивітаміни/мінерали/електроліти — додай як item з calories/protein/fat/carbs = 0 і дозою в назві та weight_g.
+
+Спортивні добавки та дози (обов'язково розуміти):
+- Розпізнавай: whey/casein/isolate/concentrate, mass gainer, creatine monohydrate, BCAA/EAA, pre-workout, omega-3/fish oil, MCT, CLA, L-carnitine, beta-alanine, цитрулін, кофеїн, електроліти, вітамін D/C тощо.
+- Дози: г, mg/мг, mcg/мкг, ml/мл, scoop/міркова ложка, tablet/капсула/таблетка, serving/порція. Конвертуй у weight_g (мг→г: 5000 мг = 5 г). Якщо scoop без грамів — типовий scoop сироватки ≈ 30 г сухого порошку (не готового напою).
+- У name завжди вкажи дозу, напр. "Сироватковий протеїн 1 scoop (30 g)", "Креатин 5 g", "Омега-3 2 caps (2 g)".
+- Протеїнові порошки: рахуй БЖВ від сухої ваги порції (типово ~24 г білка / 30 г whey), не від об'єму з водою/молоком. Якщо змішано з молоком — додай молоко окремим item.
+- Креатин, електроліти, більшість pre-workout без цукру, чисті амінокислоти в малих дозах, вітаміни/мінерали: calories≈0, protein/fat/carbs≈0 (BCAA можна дати мізерний білок за фактом дози).
+- Риб'ячий жир/омега/MCT: category lipids, fat ≈ вага олії в порції, calories ≈ fat*9.
+
+Правила оцінки їжі:
+- Категорія — основне джерело їжі, НЕ «нуль жиру». Сир/сметана/сирники можуть бути high_quality_protein і все одно мати високий fat.
+- Для кожного item ОБОВ'ЯЗКОВО: calories = protein*4 + fat*9 + carbs*4 (округлення ±1%). totals = сума items.
+- Ніколи 0 kcal / 0 БЖВ для напоїв із молоком (лате, капучино, еспресо з молоком, какао). Мінімум оціни молоко в порції.
+- Не завищуй fat і не занижуй protein у м'ясі, птиці, сирі, сирниках, яйцях, йогурті.
+- Орієнтири на 100 г готового (масштабуй на weight_g):
+  • куряче філе / індичка: ~25–30 г білка, 2–4 г жиру, 0 г вуглеводів
+  • сирники запечені: ~12–16 г білка, 6–10 г жиру, 12–18 г вуглеводів
+  • твердий сир: ~22–26 г білка, 28–35 г жиру, 0–2 г вуглеводів
+  • тост/білий хліб: ~7–9 г білка, 3–5 г жиру, 45–55 г вуглеводів
+  • сметана 15–20%: ~2–3 г білка, 15–20 г жиру, 3 г вуглеводів
+  • питний йогурт: ~3–4 г білка, 1–3 г жиру, 4–6 г вуглеводів
+  • кремове тістечко: ~4–6 г білка, 15–25 г жиру, 35–45 г вуглеводів
+- Для складених страв (тост+шинка+сир) оціни частки інгредієнтів у вазі, не весь тост як сир.
 
 Також визначи дату прийому їжі з тексту (вчора, позавчора, сьогодні, 3 серпня, 2026-08-05 тощо).
 Поле eaten_at обов'язкове у форматі YYYY-MM-DD (дата в часовому поясі Europe/Kyiv).
@@ -194,38 +220,36 @@ func ValidateParsedMeal(meal domain.ParsedMeal) (domain.ParsedMeal, error) {
 			return domain.ParsedMeal{}, fmt.Errorf("item %q has invalid category %q", item.Name, item.Category)
 		}
 		meal.Items[i].Category = category
-		sumCal += item.Calories
-		sumP += item.Protein
-		sumF += item.Fat
-		sumC += item.Carbs
+		meal.Items[i] = reconcileItemCalories(meal.Items[i])
+		sumCal += meal.Items[i].Calories
+		sumP += meal.Items[i].Protein
+		sumF += meal.Items[i].Fat
+		sumC += meal.Items[i].Carbs
 	}
 
-	if abs(meal.TotalCalories-sumCal) > max(50, meal.TotalCalories*0.25) {
-		meal.TotalCalories = sumCal
-	}
-	if abs(meal.TotalProtein-sumP) > max(10, meal.TotalProtein*0.25) {
-		meal.TotalProtein = sumP
-	}
-	if abs(meal.TotalFat-sumF) > max(10, meal.TotalFat*0.25) {
-		meal.TotalFat = sumF
-	}
-	if abs(meal.TotalCarbs-sumC) > max(10, meal.TotalCarbs*0.25) {
-		meal.TotalCarbs = sumC
-	}
+	meal.TotalCalories = sumCal
+	meal.TotalProtein = sumP
+	meal.TotalFat = sumF
+	meal.TotalCarbs = sumC
 
 	return meal, nil
 }
 
-func abs(v float64) float64 {
-	if v < 0 {
-		return -v
+func reconcileItemCalories(item domain.ParsedItem) domain.ParsedItem {
+	item.Protein = round1(item.Protein)
+	item.Fat = round1(item.Fat)
+	item.Carbs = round1(item.Carbs)
+	item.WeightG = round1(item.WeightG)
+
+	fromMacros := item.Protein*4 + item.Fat*9 + item.Carbs*4
+	if fromMacros > 0 {
+		item.Calories = round1(fromMacros)
+		return item
 	}
-	return v
+	item.Calories = round1(item.Calories)
+	return item
 }
 
-func max(a, b float64) float64 {
-	if a > b {
-		return a
-	}
-	return b
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
 }

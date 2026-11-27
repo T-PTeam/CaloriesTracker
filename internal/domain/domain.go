@@ -194,6 +194,21 @@ func (p ParsedMeal) RecalcTotals() ParsedMeal {
 	return p
 }
 
+func (m Meal) WithTotalsFromItems() Meal {
+	var cal, protein, fat, carbs float64
+	for _, item := range m.Items {
+		cal += item.Calories
+		protein += item.Protein
+		fat += item.Fat
+		carbs += item.Carbs
+	}
+	m.TotalCalories = cal
+	m.TotalProtein = protein
+	m.TotalFat = fat
+	m.TotalCarbs = carbs
+	return m
+}
+
 type DailyStat struct {
 	Date     time.Time `json:"date"`
 	Calories float64   `json:"calories"`

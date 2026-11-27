@@ -54,6 +54,7 @@ type reorderMealsRequest struct {
 }
 
 func toMealDTO(m domain.Meal) mealDTO {
+	m = m.WithTotalsFromItems()
 	dto := mealDTO{
 		ID:            m.ID,
 		TotalCalories: m.TotalCalories,

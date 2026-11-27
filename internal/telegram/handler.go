@@ -299,9 +299,9 @@ func msgChooseLanguage() string {
 
 func msgLanguageSaved(lang string) string {
 	if lang == domain.LangEN {
-		return "Language saved: English.\n\nSend what you ate as text — I’ll count calories and macros.\nYou can mention the day, e.g. “yesterday I ate steak”.\n\nCommands: /help, /language\nWebsite always available after /start."
+		return "Language saved: English.\n\nSend what you ate as text — I’ll count calories and macros (P/F/C only, not vitamins/minerals).\nSports supplements with doses work too, e.g. “whey 1 scoop 30g, creatine 5g”.\nYou can mention the day, e.g. “yesterday I ate steak”.\n\nCommands: /help, /language\nWebsite always available after /start."
 	}
-	return "Мову збережено: українська.\n\nНадішли що з'їв текстом — порахую калорії та БЖВ.\nМожна вказати день, наприклад: «вчора з'їв стейк».\n\nКоманди: /help, /language\nПосилання на сайт завжди в /start."
+	return "Мову збережено: українська.\n\nНадішли що з'їв текстом — порахую калорії та БЖВ (без вітамінів/мінералів).\nСпортивні добавки з дозами теж ок, напр. «протеїн 1 scoop 30г, креатин 5г».\nМожна вказати день, наприклад: «вчора з'їв стейк».\n\nКоманди: /help, /language\nПосилання на сайт завжди в /start."
 }
 
 func msgLanguageSavedShort(lang string) string {
@@ -327,9 +327,9 @@ func msgCodeFailed(lang string) string {
 
 func msgHelp(lang, webURL string) string {
 	if lang == domain.LangEN {
-		return "Commands:\n/start — website link + registration code + language\n/language — change language\n/help — help\n\nOr just send meals as text, e.g.:\noatmeal with milk, 2 eggs, banana\n\nYou can set the day: “yesterday I ate steak”.\n\nWebsite: " + webURL
+		return "Commands:\n/start — website link + registration code + language\n/language — change language\n/help — help\n\nSend meals as text, e.g.:\noatmeal with milk, 2 eggs, banana\n\nSupplements with doses:\nwhey 1 scoop (30g), creatine 5g, omega-3 2 caps\n\nTracked: calories + protein/fat/carbs. Vitamins/minerals are not calculated.\n\nYou can set the day: “yesterday I ate steak”.\n\nWebsite: " + webURL
 	}
-	return "Команди:\n/start — посилання на сайт + код реєстрації + мова\n/language — змінити мову\n/help — допомога\n\nАбо просто напиши страви текстом, наприклад:\nвівсянка з молоком, 2 яйця, банан\n\nМожна вказати день: «вчора з'їв стейк».\n\nСайт: " + webURL
+	return "Команди:\n/start — посилання на сайт + код реєстрації + мова\n/language — змінити мову\n/help — допомога\n\nНапиши страви текстом, наприклад:\nвівсянка з молоком, 2 яйця, банан\n\nДобавки з дозами:\nпротеїн 1 scoop (30г), креатин 5г, омега-3 2 капсули\n\nРахуємо: калорії + БЖВ. Вітаміни/мінерали не рахуємо.\n\nМожна вказати день: «вчора з'їв стейк».\n\nСайт: " + webURL
 }
 
 func msgUnknownCommand(lang string) string {

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/root1/calories-tracker/internal/parser"
 	"github.com/root1/calories-tracker/internal/service"
 )
 
@@ -234,27 +235,29 @@ func (a *API) handleStatsSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseDateRange(r *http.Request) (from, to time.Time, err error) {
-	now := time.Now().UTC()
-	to = now
-	from = now.AddDate(0, 0, -7)
+	loc := parser.MealLocation()
+	nowLocal := time.Now().In(loc)
+	to = nowLocal
+	from = nowLocal.AddDate(0, 0, -7)
 
 	if raw := r.URL.Query().Get("from"); raw != "" {
 		from, err = time.Parse(time.RFC3339, raw)
 		if err != nil {
-			from, err = time.Parse("2006-01-02", raw)
-			if err != nil {
+			day, parseErr := time.ParseInLocation("2006-01-02", raw, loc)
+			if parseErr != nil {
 				return time.Time{}, time.Time{}, errBadRequest("invalid from")
 			}
+			from = day
 		}
 	}
 	if raw := r.URL.Query().Get("to"); raw != "" {
 		to, err = time.Parse(time.RFC3339, raw)
 		if err != nil {
-			to, err = time.Parse("2006-01-02", raw)
-			if err != nil {
+			day, parseErr := time.ParseInLocation("2006-01-02", raw, loc)
+			if parseErr != nil {
 				return time.Time{}, time.Time{}, errBadRequest("invalid to")
 			}
-			to = to.Add(24 * time.Hour)
+			to = day.Add(24 * time.Hour)
 		}
 	}
 	if !from.Before(to) {

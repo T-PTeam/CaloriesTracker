@@ -223,16 +223,13 @@ func mealToParsed(meal domain.Meal) domain.ParsedMeal {
 		})
 	}
 	return domain.ParsedMeal{
-		TotalCalories: meal.TotalCalories,
-		TotalProtein:  meal.TotalProtein,
-		TotalFat:      meal.TotalFat,
-		TotalCarbs:    meal.TotalCarbs,
-		EatenAt:       meal.CreatedAt.In(parser.MealLocation()).Format("2006-01-02"),
-		Items:         items,
-	}
+		EatenAt: meal.CreatedAt.In(parser.MealLocation()).Format("2006-01-02"),
+		Items:   items,
+	}.RecalcTotals()
 }
 
 func FormatMealReply(meal domain.Meal, lang string) string {
+	meal = meal.WithTotalsFromItems()
 	lang = domain.NormalizeLanguage(lang)
 	dateLabel := meal.CreatedAt.In(parser.MealLocation()).Format("02.01.2006")
 	if lang == domain.LangEN {
@@ -245,7 +242,16 @@ func FormatMealReply(meal domain.Meal, lang string) string {
 			meal.TotalCarbs,
 		)
 		for _, item := range meal.Items {
-			msg += fmt.Sprintf("• %s (%.0f g) — %.0f kcal [%s]\n", item.Name, item.WeightG, item.Calories, categoryLabel(item.Category, lang))
+			msg += fmt.Sprintf(
+				"• %s (%.0f g) — %.0f kcal · P %.1f / F %.1f / C %.1f [%s]\n",
+				item.Name,
+				item.WeightG,
+				item.Calories,
+				item.Protein,
+				item.Fat,
+				item.Carbs,
+				categoryLabel(item.Category, lang),
+			)
 		}
 		return msg
 	}
@@ -259,36 +265,41 @@ func FormatMealReply(meal domain.Meal, lang string) string {
 		meal.TotalCarbs,
 	)
 	for _, item := range meal.Items {
-		msg += fmt.Sprintf("• %s (%.0f г) — %.0f ккал [%s]\n", item.Name, item.WeightG, item.Calories, categoryLabel(item.Category, lang))
+		msg += fmt.Sprintf(
+			"• %s (%.0f г) — %.0f ккал · Б %.1f / Ж %.1f / В %.1f [%s]\n",
+			item.Name,
+			item.WeightG,
+			item.Calories,
+			item.Protein,
+			item.Fat,
+			item.Carbs,
+			categoryLabel(item.Category, lang),
+		)
 	}
 	return msg
 }
 
+var categoryLabelsEN = map[string]string{
+	domain.CategoryHighQualityProtein: "protein",
+	domain.CategoryLongActingCarbs:    "slow carbs",
+	domain.CategoryLipids:             "fats",
+	domain.CategoryFastActingCarbs:    "fast carbs",
+}
+
+var categoryLabelsUK = map[string]string{
+	domain.CategoryHighQualityProtein: "білок",
+	domain.CategoryLongActingCarbs:    "повільні вугл.",
+	domain.CategoryLipids:             "жири",
+	domain.CategoryFastActingCarbs:    "швидкі вугл.",
+}
+
 func categoryLabel(category, lang string) string {
+	labels := categoryLabelsUK
 	if lang == domain.LangEN {
-		switch category {
-		case domain.CategoryHighQualityProtein:
-			return "protein"
-		case domain.CategoryLongActingCarbs:
-			return "slow carbs"
-		case domain.CategoryLipids:
-			return "fats"
-		case domain.CategoryFastActingCarbs:
-			return "fast carbs"
-		default:
-			return category
-		}
+		labels = categoryLabelsEN
 	}
-	switch category {
-	case domain.CategoryHighQualityProtein:
-		return "білок"
-	case domain.CategoryLongActingCarbs:
-		return "повільні вугл."
-	case domain.CategoryLipids:
-		return "жири"
-	case domain.CategoryFastActingCarbs:
-		return "швидкі вугл."
-	default:
-		return category
+	if label, ok := labels[category]; ok {
+		return label
 	}
+	return category
 }
