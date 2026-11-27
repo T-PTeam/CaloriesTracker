@@ -14,8 +14,10 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/root1/calories-tracker/internal/config"
+	"github.com/root1/calories-tracker/internal/healthfit"
 	"github.com/root1/calories-tracker/internal/httpapi"
 	"github.com/root1/calories-tracker/internal/parser"
+	"github.com/root1/calories-tracker/internal/scheduler"
 	"github.com/root1/calories-tracker/internal/service"
 	"github.com/root1/calories-tracker/internal/storage/postgres"
 	"github.com/root1/calories-tracker/internal/storage/postgres/migrate"
@@ -55,10 +57,19 @@ func main() {
 	mealParser := parser.NewOpenAIClient(cfg.OpenAIAPIKey, cfg.OpenAIModel, cfg.RequestTimeout)
 	meals := service.NewMealService(store, mealParser)
 	auth := service.NewAuthService(store, cfg.JWTSecret, 30*24*time.Hour)
-	profile := service.NewProfileService(store)
+	profile := service.NewProfileService(store, mealParser)
+	advice := service.NewAdviceService(store, meals, profile, mealParser)
+	googleFit := healthfit.NewGoogleClient(healthfit.GoogleConfig{
+		ClientID:     cfg.GoogleOAuthClientID,
+		ClientSecret: cfg.GoogleOAuthClientSecret,
+		RedirectURL:  cfg.GoogleOAuthRedirectURL,
+	})
+	body := service.NewBodyService(store, googleFit, cfg.JWTSecret, cfg.WebAppURL, cfg.PublicAPIURL)
 	bot := telegram.NewBotClient(cfg.TelegramBotToken, cfg.RequestTimeout)
-	tgHandler := telegram.NewHandler(meals, auth, bot, cfg.WebAppURL, logger)
-	api := httpapi.NewAPI(meals, auth, profile, store, cfg.CORSAllowedOrigins, logger)
+	tgHandler := telegram.NewHandler(meals, auth, bot, store, cfg.WebAppURL, logger)
+	api := httpapi.NewAPI(meals, auth, profile, advice, body, store, cfg.CORSAllowedOrigins, logger)
+	jobs := scheduler.New(store, meals, profile, mealParser, body, bot, logger)
+	go jobs.Run(ctx)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

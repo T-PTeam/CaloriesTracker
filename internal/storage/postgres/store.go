@@ -46,10 +46,13 @@ func (s *Store) Ping(ctx context.Context) error {
 
 const userSelectColumns = `
 id, telegram_id, COALESCE(email, ''), COALESCE(password_hash, ''), created_at,
-weight_kg, height_cm, age, COALESCE(sex, ''), COALESCE(activity_level, ''), COALESCE(language, '')`
+weight_kg, height_cm, age, COALESCE(sex, ''), COALESCE(activity_level, ''), COALESCE(language, ''),
+COALESCE(goal, 'maintain'), goal_weight_kg, body_fat_pct, training_days_per_week,
+COALESCE(reminders_enabled, true), COALESCE(micro_targets, '{}'::jsonb)`
 
 func scanUser(row pgx.Row) (domain.User, error) {
 	var u domain.User
+	var microRaw []byte
 	err := row.Scan(
 		&u.ID,
 		&u.TelegramID,
@@ -62,8 +65,19 @@ func scanUser(row pgx.Row) (domain.User, error) {
 		&u.Sex,
 		&u.ActivityLevel,
 		&u.Language,
+		&u.Goal,
+		&u.GoalWeightKg,
+		&u.BodyFatPct,
+		&u.TrainingDaysPerWeek,
+		&u.RemindersEnabled,
+		&microRaw,
 	)
-	return u, err
+	if err != nil {
+		return domain.User{}, err
+	}
+	u.Goal = domain.NormalizeGoal(u.Goal)
+	u.MicroTargets = domain.DecodeMicroTargets(microRaw)
+	return u, nil
 }
 
 func (s *Store) EnsureUser(ctx context.Context, telegramID int64) (domain.User, error) {
@@ -112,11 +126,12 @@ func (s *Store) CreateMeal(ctx context.Context, userID int64, rawText string, pa
 	}
 
 	const insertMeal = `
-INSERT INTO meals (user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at`
+INSERT INTO meals (user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at, micronutrients)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at, micronutrients`
 
 	var meal domain.Meal
+	var mealMicros []byte
 	err = tx.QueryRow(
 		ctx,
 		insertMeal,
@@ -128,6 +143,7 @@ RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, ra
 		rawText,
 		sortOrder,
 		createdAt,
+		string(domain.EncodeMicroAmounts(parsed.TotalMicronutrients())),
 	).Scan(
 		&meal.ID,
 		&meal.UserID,
@@ -138,10 +154,12 @@ RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, ra
 		&meal.RawText,
 		&meal.SortOrder,
 		&meal.CreatedAt,
+		&mealMicros,
 	)
 	if err != nil {
 		return domain.Meal{}, fmt.Errorf("insert meal: %w", err)
 	}
+	meal.Micronutrients = domain.DecodeMicroAmounts(mealMicros)
 
 	items, err := s.insertMealItems(ctx, tx, meal.ID, parsed.Items)
 	if err != nil {
@@ -158,9 +176,9 @@ RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, ra
 
 func (s *Store) insertMealItems(ctx context.Context, tx pgx.Tx, mealID int64, items []domain.ParsedItem) ([]domain.MealItem, error) {
 	const insertItem = `
-INSERT INTO meal_items (meal_id, name, weight_g, calories, protein, fat, carbs, category)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, meal_id, name, weight_g, calories, protein, fat, carbs, category`
+INSERT INTO meal_items (meal_id, name, weight_g, calories, protein, fat, carbs, category, micronutrients)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, meal_id, name, weight_g, calories, protein, fat, carbs, category, micronutrients`
 
 	out := make([]domain.MealItem, 0, len(items))
 	for _, item := range items {
@@ -169,6 +187,7 @@ RETURNING id, meal_id, name, weight_g, calories, protein, fat, carbs, category`
 			category = domain.CategoryHighQualityProtein
 		}
 		var mi domain.MealItem
+		var micros []byte
 		err := tx.QueryRow(
 			ctx,
 			insertItem,
@@ -180,6 +199,7 @@ RETURNING id, meal_id, name, weight_g, calories, protein, fat, carbs, category`
 			item.Fat,
 			item.Carbs,
 			category,
+			string(domain.EncodeMicroAmounts(domain.SanitizeMicroAmounts(item.Micronutrients))),
 		).Scan(
 			&mi.ID,
 			&mi.MealID,
@@ -190,10 +210,12 @@ RETURNING id, meal_id, name, weight_g, calories, protein, fat, carbs, category`
 			&mi.Fat,
 			&mi.Carbs,
 			&mi.Category,
+			&micros,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("insert meal item: %w", err)
 		}
+		mi.Micronutrients = domain.DecodeMicroAmounts(micros)
 		out = append(out, mi)
 	}
 	return out, nil
@@ -201,11 +223,12 @@ RETURNING id, meal_id, name, weight_g, calories, protein, fat, carbs, category`
 
 func (s *Store) GetMeal(ctx context.Context, userID, mealID int64) (domain.Meal, error) {
 	const q = `
-SELECT id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at
+SELECT id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at, micronutrients
 FROM meals
 WHERE id = $1 AND user_id = $2`
 
 	var meal domain.Meal
+	var mealMicros []byte
 	err := s.pool.QueryRow(ctx, q, mealID, userID).Scan(
 		&meal.ID,
 		&meal.UserID,
@@ -216,6 +239,7 @@ WHERE id = $1 AND user_id = $2`
 		&meal.RawText,
 		&meal.SortOrder,
 		&meal.CreatedAt,
+		&mealMicros,
 	)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -223,6 +247,7 @@ WHERE id = $1 AND user_id = $2`
 		}
 		return domain.Meal{}, fmt.Errorf("get meal: %w", err)
 	}
+	meal.Micronutrients = domain.DecodeMicroAmounts(mealMicros)
 
 	itemsByMeal, err := s.loadItems(ctx, []int64{meal.ID})
 	if err != nil {
@@ -266,11 +291,13 @@ SET total_calories = $3,
     total_carbs = $6,
     raw_text = $7,
     sort_order = $8,
-    created_at = $9
+    created_at = $9,
+    micronutrients = $10
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at`
+RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at, micronutrients`
 
 	var meal domain.Meal
+	var mealMicros []byte
 	err = tx.QueryRow(
 		ctx,
 		updateMeal,
@@ -283,6 +310,7 @@ RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, ra
 		rawText,
 		sortOrder,
 		createdAt,
+		string(domain.EncodeMicroAmounts(parsed.TotalMicronutrients())),
 	).Scan(
 		&meal.ID,
 		&meal.UserID,
@@ -293,10 +321,12 @@ RETURNING id, user_id, total_calories, total_protein, total_fat, total_carbs, ra
 		&meal.RawText,
 		&meal.SortOrder,
 		&meal.CreatedAt,
+		&mealMicros,
 	)
 	if err != nil {
 		return domain.Meal{}, fmt.Errorf("update meal: %w", err)
 	}
+	meal.Micronutrients = domain.DecodeMicroAmounts(mealMicros)
 
 	if _, err := tx.Exec(ctx, `DELETE FROM meal_items WHERE meal_id = $1`, mealID); err != nil {
 		return domain.Meal{}, fmt.Errorf("delete meal items: %w", err)
@@ -395,7 +425,7 @@ func (s *Store) ListMeals(ctx context.Context, userID int64, from, to time.Time,
 	}
 
 	const q = `
-SELECT id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at
+SELECT id, user_id, total_calories, total_protein, total_fat, total_carbs, raw_text, sort_order, created_at, micronutrients
 FROM meals
 WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
 ORDER BY (created_at AT TIME ZONE 'Europe/Kyiv')::date DESC, sort_order ASC, created_at ASC, id ASC
@@ -411,6 +441,7 @@ LIMIT $4`
 	ids := make([]int64, 0)
 	for rows.Next() {
 		var m domain.Meal
+		var micros []byte
 		if err := rows.Scan(
 			&m.ID,
 			&m.UserID,
@@ -421,9 +452,11 @@ LIMIT $4`
 			&m.RawText,
 			&m.SortOrder,
 			&m.CreatedAt,
+			&micros,
 		); err != nil {
 			return nil, fmt.Errorf("scan meal: %w", err)
 		}
+		m.Micronutrients = domain.DecodeMicroAmounts(micros)
 		meals = append(meals, m)
 		ids = append(ids, m.ID)
 	}
@@ -451,7 +484,7 @@ LIMIT $4`
 
 func (s *Store) loadItems(ctx context.Context, mealIDs []int64) (map[int64][]domain.MealItem, error) {
 	const q = `
-SELECT id, meal_id, name, weight_g, calories, protein, fat, carbs, category
+SELECT id, meal_id, name, weight_g, calories, protein, fat, carbs, category, micronutrients
 FROM meal_items
 WHERE meal_id = ANY($1)
 ORDER BY id ASC`
@@ -465,6 +498,7 @@ ORDER BY id ASC`
 	result := make(map[int64][]domain.MealItem)
 	for rows.Next() {
 		var item domain.MealItem
+		var micros []byte
 		if err := rows.Scan(
 			&item.ID,
 			&item.MealID,
@@ -475,9 +509,11 @@ ORDER BY id ASC`
 			&item.Fat,
 			&item.Carbs,
 			&item.Category,
+			&micros,
 		); err != nil {
 			return nil, fmt.Errorf("scan meal item: %w", err)
 		}
+		item.Micronutrients = domain.DecodeMicroAmounts(micros)
 		result[item.MealID] = append(result[item.MealID], item)
 	}
 	if err := rows.Err(); err != nil {
@@ -605,7 +641,12 @@ SET weight_kg = $2,
     height_cm = $3,
     age = $4,
     sex = NULLIF($5, ''),
-    activity_level = NULLIF($6, '')
+    activity_level = NULLIF($6, ''),
+    goal = $7,
+    goal_weight_kg = $8,
+    body_fat_pct = $9,
+    training_days_per_week = $10,
+    reminders_enabled = $11
 WHERE id = $1
 RETURNING ` + userSelectColumns
 	u, err := scanUser(s.pool.QueryRow(
@@ -617,6 +658,11 @@ RETURNING ` + userSelectColumns
 		profile.Age,
 		profile.Sex,
 		profile.ActivityLevel,
+		domain.NormalizeGoal(profile.Goal),
+		profile.GoalWeightKg,
+		profile.BodyFatPct,
+		profile.TrainingDaysPerWeek,
+		profile.RemindersEnabled,
 	))
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -669,7 +715,9 @@ RETURNING ` + userSelectColumns
 func (s *Store) FindLinkCodeUser(ctx context.Context, code string) (domain.User, error) {
 	const q = `
 SELECT u.id, u.telegram_id, COALESCE(u.email, ''), COALESCE(u.password_hash, ''), u.created_at,
-       u.weight_kg, u.height_cm, u.age, COALESCE(u.sex, ''), COALESCE(u.activity_level, ''), COALESCE(u.language, '')
+       u.weight_kg, u.height_cm, u.age, COALESCE(u.sex, ''), COALESCE(u.activity_level, ''), COALESCE(u.language, ''),
+       COALESCE(u.goal, 'maintain'), u.goal_weight_kg, u.body_fat_pct, u.training_days_per_week,
+       COALESCE(u.reminders_enabled, true), COALESCE(u.micro_targets, '{}'::jsonb)
 FROM link_codes lc
 JOIN users u ON u.id = lc.user_id
 WHERE lc.code = $1 AND lc.expires_at > NOW()`

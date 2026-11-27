@@ -61,10 +61,21 @@ export const GlobalStyle = createGlobalStyle`
 `;
 
 export const PageShell = styled.main`
-  width: min(1120px, calc(100% - 2rem));
+  width: min(1280px, calc(100% - 2rem));
   margin: 0 auto;
   padding: 2.5rem 0 4rem;
   animation: ${rise} 0.55s ease both;
+`;
+
+export const DashboardSplit = styled.div`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  gap: 1.75rem;
+  align-items: start;
+
+  @media (max-width: 960px) {
+    grid-template-columns: 1fr;
+  }
 `;
 
 export const TopBar = styled.div`
@@ -165,11 +176,20 @@ export const RangeApplyButton = styled(PeriodButton)`
     transform: none;
   }
 `;
+export const TotalsWrap = styled.div`
+  margin-bottom: 1.75rem;
+`;
+
+export const TotalsMeta = styled.p`
+  margin: 0 0 0.15rem;
+  color: ${theme.colors.muted};
+  font-size: 0.82rem;
+`;
+
 export const TotalsGrid = styled.section`
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
-  margin-bottom: 1.75rem;
 
   @media (max-width: 860px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -203,8 +223,14 @@ export const TotalLabel = styled.p`
 export const TotalValue = styled.p`
   margin: 0;
   font-family: ${theme.fonts.display};
-  font-size: 2rem;
+  font-size: clamp(1.45rem, 4.2vw, 2rem);
   letter-spacing: -0.02em;
+  line-height: 1.15;
+`;
+
+export const TotalTarget = styled.span`
+  color: ${theme.colors.muted};
+  font-weight: 500;
 `;
 
 export const TotalAverage = styled.p`
@@ -233,6 +259,31 @@ export const SectionLead = styled.p`
 export const ChartWrap = styled.div`
   width: 100%;
   height: 280px;
+`;
+
+export const ChartTooltipBox = styled.div`
+  background: ${theme.colors.bgElevated};
+  border: 1px solid ${theme.colors.line};
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  min-width: 9.5rem;
+`;
+
+export const ChartTooltipLabel = styled.p`
+  margin: 0 0 0.35rem;
+  color: ${theme.colors.muted};
+  font-size: 0.78rem;
+`;
+
+export const ChartTooltipRow = styled.p<{ $color: string }>`
+  margin: 0.15rem 0 0;
+  color: ${({ $color }) => $color};
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+`;
+
+export const ChartTooltipTarget = styled.span`
+  color: ${theme.colors.muted};
 `;
 
 export const MealList = styled.ul`

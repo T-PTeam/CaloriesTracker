@@ -8,10 +8,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/root1/calories-tracker/internal/domain"
+	"github.com/root1/calories-tracker/internal/parser"
 	"github.com/root1/calories-tracker/internal/service"
 )
 
@@ -131,18 +133,26 @@ func (c *BotClient) postJSON(ctx context.Context, method string, payload map[str
 	return nil
 }
 
+type ClarificationStore interface {
+	UpsertPendingClarification(ctx context.Context, pending domain.PendingClarification) error
+	GetPendingClarification(ctx context.Context, telegramID int64) (domain.PendingClarification, error)
+	DeletePendingClarification(ctx context.Context, telegramID int64) error
+}
+
 type Handler struct {
-	meals  *service.MealService
-	auth   *service.AuthService
-	bot    *BotClient
-	webURL string
-	logger *slog.Logger
+	meals          *service.MealService
+	auth           *service.AuthService
+	bot            *BotClient
+	clarifications ClarificationStore
+	webURL         string
+	logger         *slog.Logger
 }
 
 func NewHandler(
 	meals *service.MealService,
 	auth *service.AuthService,
 	bot *BotClient,
+	clarifications ClarificationStore,
 	webURL string,
 	logger *slog.Logger,
 ) *Handler {
@@ -151,11 +161,12 @@ func NewHandler(
 		webURL = "https://calories.fittracker.store"
 	}
 	return &Handler{
-		meals:  meals,
-		auth:   auth,
-		bot:    bot,
-		webURL: webURL,
-		logger: logger,
+		meals:          meals,
+		auth:           auth,
+		bot:            bot,
+		clarifications: clarifications,
+		webURL:         webURL,
+		logger:         logger,
 	}
 }
 
@@ -209,20 +220,19 @@ func (h *Handler) handleUpdate(parent context.Context, update Update) {
 	}
 
 	if strings.HasPrefix(text, "/") {
+		_ = h.clarifications.DeletePendingClarification(ctx, telegramID)
 		h.handleCommand(ctx, chatID, telegramID, text, lang)
 		return
 	}
 
-	meal, err := h.meals.LogMealFromText(ctx, telegramID, text)
-	if err != nil {
-		h.logger.Error("log meal failed", "err", err, "telegram_id", telegramID)
-		_ = h.bot.SendMessage(ctx, chatID, msgParseFailed(lang))
+	if pending, ok := h.activePending(ctx, telegramID); ok {
+		combined := parser.MergeClarificationAnswer(pending.RawText, pending.Question, text)
+		_ = h.clarifications.DeletePendingClarification(ctx, telegramID)
+		h.logMeal(ctx, chatID, telegramID, combined, lang, pending.AskCount)
 		return
 	}
 
-	if err := h.bot.SendMessage(ctx, chatID, service.FormatMealReply(meal, lang)); err != nil {
-		h.logger.Error("send reply failed", "err", err)
-	}
+	h.logMeal(ctx, chatID, telegramID, text, lang, 0)
 }
 
 func (h *Handler) handleCallback(ctx context.Context, cb *CallbackQuery) {
@@ -236,6 +246,10 @@ func (h *Handler) handleCallback(ctx context.Context, cb *CallbackQuery) {
 	}
 
 	data := strings.TrimSpace(cb.Data)
+	if strings.HasPrefix(data, "clarify:") {
+		h.handleClarifyCallback(ctx, cb, chatID, telegramID, data, h.auth.LanguageForTelegram(ctx, telegramID))
+		return
+	}
 	if strings.HasPrefix(data, "lang:") {
 		lang := strings.TrimPrefix(data, "lang:")
 		if !domain.IsValidLanguage(lang) {
@@ -275,6 +289,101 @@ func (h *Handler) handleCommand(ctx context.Context, chatID, telegramID int64, t
 	}
 }
 
+func (h *Handler) logMeal(ctx context.Context, chatID, telegramID int64, text, lang string, previousAsks int) {
+	meal, clar, err := h.meals.LogMealFromText(ctx, telegramID, text)
+	if err != nil {
+		h.logger.Error("log meal failed", "err", err, "telegram_id", telegramID)
+		_ = h.bot.SendMessage(ctx, chatID, msgParseFailed(lang))
+		return
+	}
+	if clar != nil {
+		pending := domain.PendingClarification{
+			TelegramID: telegramID,
+			RawText:    text,
+			Question:   clar.Question,
+			Options:    clar.Options,
+			AskCount:   previousAsks + 1,
+			ExpiresAt:  time.Now().UTC().Add(60 * time.Minute),
+		}
+		if err := h.clarifications.UpsertPendingClarification(ctx, pending); err != nil {
+			h.logger.Error("save clarification", "err", err, "telegram_id", telegramID)
+			_ = h.bot.SendMessage(ctx, chatID, msgParseFailed(lang))
+			return
+		}
+		if err := h.bot.SendMessageWithInlineKeyboard(ctx, chatID, clar.Question, clarificationKeyboard(clar.Options, lang)); err != nil {
+			h.logger.Error("send clarification", "err", err)
+		}
+		return
+	}
+	if err := h.bot.SendMessage(ctx, chatID, service.FormatMealReply(meal, lang)); err != nil {
+		h.logger.Error("send reply failed", "err", err)
+	}
+}
+
+func (h *Handler) activePending(ctx context.Context, telegramID int64) (domain.PendingClarification, bool) {
+	pending, err := h.clarifications.GetPendingClarification(ctx, telegramID)
+	if err != nil {
+		return domain.PendingClarification{}, false
+	}
+	if time.Now().UTC().After(pending.ExpiresAt) {
+		_ = h.clarifications.DeletePendingClarification(ctx, telegramID)
+		return domain.PendingClarification{}, false
+	}
+	return pending, true
+}
+
+func (h *Handler) handleClarifyCallback(ctx context.Context, cb *CallbackQuery, chatID, telegramID int64, data, lang string) {
+	pending, ok := h.activePending(ctx, telegramID)
+	if !ok {
+		_ = h.bot.AnswerCallbackQuery(ctx, cb.ID, msgClarifyExpired(lang))
+		return
+	}
+
+	choice := strings.TrimPrefix(data, "clarify:")
+	if choice == "other" {
+		pending.AwaitingOther = true
+		pending.ExpiresAt = time.Now().UTC().Add(60 * time.Minute)
+		if err := h.clarifications.UpsertPendingClarification(ctx, pending); err != nil {
+			h.logger.Error("save other clarification", "err", err)
+			_ = h.bot.AnswerCallbackQuery(ctx, cb.ID, "")
+			return
+		}
+		_ = h.bot.AnswerCallbackQuery(ctx, cb.ID, "")
+		_ = h.bot.SendMessage(ctx, chatID, msgClarifyTypeWeight(lang))
+		return
+	}
+
+	idx, err := strconv.Atoi(choice)
+	if err != nil || idx < 0 || idx >= len(pending.Options) {
+		_ = h.bot.AnswerCallbackQuery(ctx, cb.ID, "")
+		return
+	}
+
+	combined := parser.MergeClarificationAnswer(pending.RawText, pending.Question, pending.Options[idx])
+	_ = h.clarifications.DeletePendingClarification(ctx, telegramID)
+	_ = h.bot.AnswerCallbackQuery(ctx, cb.ID, pending.Options[idx])
+	h.logMeal(ctx, chatID, telegramID, combined, lang, pending.AskCount)
+}
+
+func clarificationKeyboard(options []string, lang string) [][]inlineKeyboardButton {
+	rows := make([][]inlineKeyboardButton, 0, len(options)+1)
+	for i, option := range options {
+		label := option
+		if len(label) > 64 {
+			label = label[:61] + "..."
+		}
+		rows = append(rows, []inlineKeyboardButton{{
+			Text:         label,
+			CallbackData: fmt.Sprintf("clarify:%d", i),
+		}})
+	}
+	rows = append(rows, []inlineKeyboardButton{{
+		Text:         msgClarifyOther(lang),
+		CallbackData: "clarify:other",
+	}})
+	return rows
+}
+
 func languageKeyboard() [][]inlineKeyboardButton {
 	return [][]inlineKeyboardButton{
 		{
@@ -299,9 +408,9 @@ func msgChooseLanguage() string {
 
 func msgLanguageSaved(lang string) string {
 	if lang == domain.LangEN {
-		return "Language saved: English.\n\nSend what you ate as text — I’ll count calories and macros (P/F/C only, not vitamins/minerals).\nSports supplements with doses work too, e.g. “whey 1 scoop 30g, creatine 5g”.\nYou can mention the day, e.g. “yesterday I ate steak”.\n\nCommands: /help, /language\nWebsite always available after /start."
+		return "Language saved: English.\n\nSend what you ate as text — I’ll count calories, macros and micros.\nVitamins and supplements are fine too.\nYou can mention the day, e.g. “yesterday I ate steak”.\n\nCommands: /help, /language\nWebsite always available after /start."
 	}
-	return "Мову збережено: українська.\n\nНадішли що з'їв текстом — порахую калорії та БЖВ (без вітамінів/мінералів).\nСпортивні добавки з дозами теж ок, напр. «протеїн 1 scoop 30г, креатин 5г».\nМожна вказати день, наприклад: «вчора з'їв стейк».\n\nКоманди: /help, /language\nПосилання на сайт завжди в /start."
+	return "Мову збережено: українська.\n\nНадішли що з'їв текстом — порахую калорії, БЖВ і мікронутрієнти.\nВітаміни й добавки теж можна.\nМожна вказати день, наприклад: «вчора з'їв стейк».\n\nКоманди: /help, /language\nПосилання на сайт завжди в /start."
 }
 
 func msgLanguageSavedShort(lang string) string {
@@ -327,9 +436,9 @@ func msgCodeFailed(lang string) string {
 
 func msgHelp(lang, webURL string) string {
 	if lang == domain.LangEN {
-		return "Commands:\n/start — website link + registration code + language\n/language — change language\n/help — help\n\nSend meals as text, e.g.:\noatmeal with milk, 2 eggs, banana\n\nSupplements with doses:\nwhey 1 scoop (30g), creatine 5g, omega-3 2 caps\n\nTracked: calories + protein/fat/carbs. Vitamins/minerals are not calculated.\n\nYou can set the day: “yesterday I ate steak”.\n\nWebsite: " + webURL
+		return "Commands:\n/start — website link + registration code + language\n/language — change language\n/help — help\n\nOr just send meals as text, e.g.:\noatmeal with milk, 2 eggs, banana\nVitamins and supplements count too: D3 4000, creatine 5g, whey on 200ml milk.\n\nYou can set the day: “yesterday I ate steak”.\n\nWebsite: " + webURL
 	}
-	return "Команди:\n/start — посилання на сайт + код реєстрації + мова\n/language — змінити мову\n/help — допомога\n\nНапиши страви текстом, наприклад:\nвівсянка з молоком, 2 яйця, банан\n\nДобавки з дозами:\nпротеїн 1 scoop (30г), креатин 5г, омега-3 2 капсули\n\nРахуємо: калорії + БЖВ. Вітаміни/мінерали не рахуємо.\n\nМожна вказати день: «вчора з'їв стейк».\n\nСайт: " + webURL
+	return "Команди:\n/start — посилання на сайт + код реєстрації + мова\n/language — змінити мову\n/help — допомога\n\nАбо просто напиши страви текстом, наприклад:\nвівсянка з молоком, 2 яйця, банан\nВітаміни й добавки теж рахуються: D3 4000, креатин 5г, протеїн на 200 мл молока.\n\nМожна вказати день: «вчора з'їв стейк».\n\nСайт: " + webURL
 }
 
 func msgUnknownCommand(lang string) string {
@@ -351,4 +460,25 @@ func msgParseFailed(lang string) string {
 		return "Could not parse or save the meal. Please try again."
 	}
 	return "Не вдалося розпарсити або зберегти прийом їжі. Спробуй ще раз."
+}
+
+func msgClarifyOther(lang string) string {
+	if lang == domain.LangEN {
+		return "Other — type answer"
+	}
+	return "Інше — написати відповідь"
+}
+
+func msgClarifyTypeWeight(lang string) string {
+	if lang == domain.LangEN {
+		return "Type the missing detail (e.g. 180 g chicken, half of a 30 cm pizza, D3 4000 IU)."
+	}
+	return "Напиши уточнення (наприклад: 180 г курки, половина піци 30 см, D3 4000 IU)."
+}
+
+func msgClarifyExpired(lang string) string {
+	if lang == domain.LangEN {
+		return "That question expired. Send the meal again."
+	}
+	return "Це уточнення вже недійсне. Надішли прийом їжі ще раз."
 }

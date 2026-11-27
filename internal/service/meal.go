@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/root1/calories-tracker/internal/domain"
+	"github.com/root1/calories-tracker/internal/nutrition"
 	"github.com/root1/calories-tracker/internal/parser"
 )
 
@@ -25,6 +26,7 @@ type MealStore interface {
 	ReorderMeals(ctx context.Context, userID int64, day time.Time, mealIDs []int64) error
 	ListMeals(ctx context.Context, userID int64, from, to time.Time, limit int) ([]domain.Meal, error)
 	StatsSummary(ctx context.Context, userID int64, from, to time.Time) (domain.StatsSummary, error)
+	DailyMicronutrients(ctx context.Context, userID int64, from, to time.Time) (map[string]domain.MicroAmounts, error)
 	FindUserByID(ctx context.Context, userID int64) (domain.User, error)
 }
 
@@ -49,27 +51,30 @@ func NewMealService(store MealStore, mealParser parser.MealParser) *MealService 
 	return &MealService{store: store, parser: mealParser}
 }
 
-func (s *MealService) LogMealFromText(ctx context.Context, telegramID int64, rawText string) (domain.Meal, error) {
-	parsed, err := s.parser.Parse(ctx, rawText)
+func (s *MealService) LogMealFromText(ctx context.Context, telegramID int64, rawText string) (domain.Meal, *domain.Clarification, error) {
+	result, err := s.parser.Parse(ctx, rawText)
 	if err != nil {
-		return domain.Meal{}, fmt.Errorf("parse meal: %w", err)
+		return domain.Meal{}, nil, fmt.Errorf("parse meal: %w", err)
+	}
+	if result.NeedsClarification() {
+		return domain.Meal{}, result.Clarification, nil
 	}
 
 	user, err := s.store.EnsureUser(ctx, telegramID)
 	if err != nil {
-		return domain.Meal{}, err
+		return domain.Meal{}, nil, err
 	}
 
-	createdAt, err := parser.ResolveEatenAt(parsed.EatenAt, time.Now().UTC())
+	createdAt, err := parser.ResolveEatenAt(result.Meal.EatenAt, time.Now().UTC())
 	if err != nil {
-		return domain.Meal{}, fmt.Errorf("parse meal: %w", err)
+		return domain.Meal{}, nil, fmt.Errorf("parse meal: %w", err)
 	}
 
-	meal, err := s.store.CreateMeal(ctx, user.ID, rawText, parsed, createdAt)
+	meal, err := s.store.CreateMeal(ctx, user.ID, rawText, result.Meal, createdAt)
 	if err != nil {
-		return domain.Meal{}, err
+		return domain.Meal{}, nil, err
 	}
-	return meal, nil
+	return meal, nil, nil
 }
 
 func (s *MealService) GetStats(ctx context.Context, userID int64, from, to time.Time) (domain.StatsSummary, error) {
@@ -77,6 +82,69 @@ func (s *MealService) GetStats(ctx context.Context, userID int64, from, to time.
 		return domain.StatsSummary{}, err
 	}
 	return s.store.StatsSummary(ctx, userID, from, to)
+}
+
+func (s *MealService) GetMicroStats(ctx context.Context, userID int64, from, to time.Time) (domain.MicroStatsSummary, error) {
+	user, err := s.store.FindUserByID(ctx, userID)
+	if err != nil {
+		return domain.MicroStatsSummary{}, err
+	}
+	byDay, err := s.store.DailyMicronutrients(ctx, userID, from, to)
+	if err != nil {
+		return domain.MicroStatsSummary{}, err
+	}
+	targets := user.MicroTargets
+	if len(targets) == 0 && user.Profile().IsComplete() {
+		targets = nutrition.DefaultMicroTargets(user.Profile())
+	}
+	if targets == nil {
+		targets = domain.EmptyMicroTargets()
+	}
+
+	loc := parser.MealLocation()
+	start := startOfKyivDay(from.In(loc), loc)
+	end := startOfKyivDay(to.In(loc), loc)
+	if !to.In(loc).Equal(end) && to.In(loc).After(end) {
+		end = end.AddDate(0, 0, 1)
+	}
+
+	daily := make([]domain.MicroDayStat, 0)
+	for cursor := start; cursor.Before(end); cursor = cursor.AddDate(0, 0, 1) {
+		key := cursor.Format("2006-01-02")
+		amounts := byDay[key]
+		if amounts == nil {
+			amounts = domain.EmptyMicroAmounts()
+		}
+		nutrients := make(map[string]domain.MicroNutrientStat, len(domain.NutrientCatalog))
+		for _, meta := range domain.NutrientCatalog {
+			target := 0.0
+			if t, ok := targets[meta.Key]; ok {
+				target = t.Value
+			}
+			nutrients[meta.Key] = domain.MicroNutrientStat{
+				Consumed: amounts[meta.Key],
+				Target:   target,
+				Unit:     meta.Unit,
+			}
+		}
+		daily = append(daily, domain.MicroDayStat{
+			Date:      cursor,
+			DayKey:    key,
+			Nutrients: nutrients,
+		})
+	}
+
+	return domain.MicroStatsSummary{
+		From:    from,
+		To:      to,
+		Targets: targets,
+		Daily:   daily,
+	}, nil
+}
+
+func startOfKyivDay(t time.Time, loc *time.Location) time.Time {
+	local := t.In(loc)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
 }
 
 func (s *MealService) ListMeals(ctx context.Context, userID int64, from, to time.Time, limit int) ([]domain.Meal, error) {
@@ -126,9 +194,9 @@ func (s *MealService) UpdateMealForUser(ctx context.Context, userID, mealID int6
 			return domain.Meal{}, err
 		}
 	} else if input.RawText != nil && strings.TrimSpace(*input.RawText) != "" {
-		parsed, err = s.parser.Parse(ctx, *input.RawText)
+		parsed, err = parseMealOrError(s.parser, ctx, *input.RawText)
 		if err != nil {
-			return domain.Meal{}, fmt.Errorf("%w: %v", ErrInvalidMeal, err)
+			return domain.Meal{}, err
 		}
 	} else {
 		parsed = mealToParsed(existing)
@@ -187,11 +255,22 @@ func (s *MealService) resolveParsedMeal(ctx context.Context, rawText string, ite
 	if rawText == "" {
 		return domain.ParsedMeal{}, "", fmt.Errorf("%w: raw_text or items required", ErrInvalidMeal)
 	}
-	parsed, err := s.parser.Parse(ctx, rawText)
+	parsed, err := parseMealOrError(s.parser, ctx, rawText)
 	if err != nil {
-		return domain.ParsedMeal{}, "", fmt.Errorf("%w: %v", ErrInvalidMeal, err)
+		return domain.ParsedMeal{}, "", err
 	}
 	return parsed, rawText, nil
+}
+
+func parseMealOrError(mealParser parser.MealParser, ctx context.Context, rawText string) (domain.ParsedMeal, error) {
+	result, err := mealParser.Parse(ctx, rawText)
+	if err != nil {
+		return domain.ParsedMeal{}, fmt.Errorf("%w: %v", ErrInvalidMeal, err)
+	}
+	if result.NeedsClarification() {
+		return domain.ParsedMeal{}, fmt.Errorf("%w: %s", ErrInvalidMeal, result.Clarification.Question)
+	}
+	return result.Meal, nil
 }
 
 func resolveMealCreatedAt(explicit *time.Time, parsed domain.ParsedMeal) (time.Time, error) {
@@ -213,13 +292,14 @@ func mealToParsed(meal domain.Meal) domain.ParsedMeal {
 	items := make([]domain.ParsedItem, 0, len(meal.Items))
 	for _, item := range meal.Items {
 		items = append(items, domain.ParsedItem{
-			Name:     item.Name,
-			WeightG:  item.WeightG,
-			Calories: item.Calories,
-			Protein:  item.Protein,
-			Fat:      item.Fat,
-			Carbs:    item.Carbs,
-			Category: item.Category,
+			Name:           item.Name,
+			WeightG:        item.WeightG,
+			Calories:       item.Calories,
+			Protein:        item.Protein,
+			Fat:            item.Fat,
+			Carbs:          item.Carbs,
+			Category:       item.Category,
+			Micronutrients: item.Micronutrients,
 		})
 	}
 	return domain.ParsedMeal{
@@ -279,27 +359,31 @@ func FormatMealReply(meal domain.Meal, lang string) string {
 	return msg
 }
 
-var categoryLabelsEN = map[string]string{
-	domain.CategoryHighQualityProtein: "protein",
-	domain.CategoryLongActingCarbs:    "slow carbs",
-	domain.CategoryLipids:             "fats",
-	domain.CategoryFastActingCarbs:    "fast carbs",
-}
-
-var categoryLabelsUK = map[string]string{
-	domain.CategoryHighQualityProtein: "білок",
-	domain.CategoryLongActingCarbs:    "повільні вугл.",
-	domain.CategoryLipids:             "жири",
-	domain.CategoryFastActingCarbs:    "швидкі вугл.",
-}
-
 func categoryLabel(category, lang string) string {
-	labels := categoryLabelsUK
 	if lang == domain.LangEN {
-		labels = categoryLabelsEN
+		switch category {
+		case domain.CategoryHighQualityProtein:
+			return "protein"
+		case domain.CategoryLongActingCarbs:
+			return "slow carbs"
+		case domain.CategoryLipids:
+			return "fats"
+		case domain.CategoryFastActingCarbs:
+			return "fast carbs"
+		default:
+			return category
+		}
 	}
-	if label, ok := labels[category]; ok {
-		return label
+	switch category {
+	case domain.CategoryHighQualityProtein:
+		return "білок"
+	case domain.CategoryLongActingCarbs:
+		return "повільні вугл."
+	case domain.CategoryLipids:
+		return "жири"
+	case domain.CategoryFastActingCarbs:
+		return "швидкі вугл."
+	default:
+		return category
 	}
-	return category
 }

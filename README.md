@@ -34,7 +34,7 @@ cp .env.example .env
 cp web/.env.example web/.env
 ```
 
-Fill `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `API_SECRET` (and optional `JWT_SECRET`).
+Fill `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `API_SECRET` (and optional `JWT_SECRET`). Default model is `gpt-4o` (~$3.5–5/month for personal logging).
 
 ```bash
 make db-up
@@ -80,7 +80,31 @@ Until HTTPS is ready, the website can work on HTTP, but the bot will not receive
 | POST | `/api/auth/login` | none | email + password → JWT |
 | GET | `/api/auth/me` | Bearer JWT | Current user |
 | GET | `/api/stats/summary?from=&to=` | Bearer JWT | Totals + daily series |
+| GET | `/api/stats/micros?from=&to=` | Bearer JWT | Daily micronutrients vs targets |
+| GET | `/api/advice/latest` | Bearer JWT | Latest nightly nutrition advice |
+| GET | `/api/profile` | Bearer JWT | Body metrics, goal plan, micro targets |
+| PATCH | `/api/profile` | Bearer JWT | Save profile (refreshes micro targets) |
 | GET | `/api/meals?from=&to=&limit=` | Bearer JWT | Recent meals |
+| GET | `/api/body/status` | Bearer JWT | Google Fit / Apple Health connection status |
+| GET/POST/DELETE | `/api/body/measurements` | Bearer JWT | Body weight / composition history |
+| GET | `/api/health/google/connect` | Bearer JWT | Start Google Fit OAuth |
+| GET | `/api/health/google/callback` | none | OAuth redirect (browser) |
+| POST | `/api/health/google/sync` | Bearer JWT | Pull weight / body fat from Google Fit |
+| POST | `/api/health/apple/enable` | Bearer JWT | Create Apple Health Shortcuts webhook token |
+| POST | `/api/health/apple/ingest` | Bearer webhook token | Ingest measurement from iOS Shortcut |
+
+Goal plans: **Cut** (−15% TDEE), **Lean bulk** (+10%), **Maintain**, **Aggressive bulk** (+20%).
+
+### Body measurements (Tefal / Goodvibes)
+
+Goodvibes can sync to **Google Fit** and **Apple Health**. There is no public Tefal API.
+
+1. **Google Fit** — create a Google Cloud OAuth Web client, enable the Fitness API, set redirect to `GOOGLE_OAUTH_REDIRECT_URL`, put `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` in `.env`, then use **Connect Google** on the dashboard. New Fitness API projects may be restricted (API retires end of 2026); if Cloud blocks signup, use Apple webhook or manual entry.
+2. **Apple Health** — enable the webhook in the UI, then an iOS Shortcut POSTs `{ "weight_kg": 74.5, "body_fat_pct": 18.2, "recorded_at": "..." }` with `Authorization: Bearer <token>` to `/api/health/apple/ingest`.
+
+The API process runs Kyiv-time jobs: **21:00** meal-log reminder (opt-out in profile), **00:10** yesterday’s advice + micro-target refresh (also sent on Telegram), and **07:00** Google Fit body sync.
+
+Ambiguous Telegram meals get inline clarification buttons (grams, portion size, brand, dose — not invented values). The bot keeps asking one missing detail at a time until the meal is clear, including vitamins/supplements. Deploy to the droplet from your machine (`make deploy`); this workspace does not SSH to the host.
 
 ## Project layout
 
@@ -93,6 +117,7 @@ internal/service/        use-cases (meals + auth)
 internal/storage/postgres/
 internal/telegram/       webhook + sendMessage
 internal/httpapi/        REST for auth + analytics
+internal/scheduler/      Kyiv 21:00 reminders + 00:10 advice
 migrations/
 web/                     React analytics + auth UI
 Dockerfile               API image (droplet)

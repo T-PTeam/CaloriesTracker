@@ -2,6 +2,8 @@ export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'ver
 
 export type Sex = 'male' | 'female';
 
+export type Goal = 'cut' | 'lean_bulk' | 'maintain' | 'aggressive_bulk';
+
 export type DailyTargets = {
   calories: number;
   protein: number;
@@ -11,12 +13,23 @@ export type DailyTargets = {
   tdee: number;
 };
 
+export type MicroTarget = {
+  value: number;
+  unit: string;
+};
+
 export type UserProfile = {
   weight_kg: number | null;
   height_cm: number | null;
   age: number | null;
   sex: Sex | '';
   activity_level: ActivityLevel | '';
+  goal: Goal | '';
+  goal_weight_kg: number | null;
+  body_fat_pct: number | null;
+  training_days_per_week: number | null;
+  reminders_enabled: boolean;
+  micro_targets: Record<string, MicroTarget>;
   daily_targets: DailyTargets | null;
 };
 
@@ -26,6 +39,11 @@ export type ProfileInput = {
   age: number;
   sex: Sex;
   activity_level: ActivityLevel;
+  goal: Goal;
+  goal_weight_kg: number | null;
+  body_fat_pct: number | null;
+  training_days_per_week: number | null;
+  reminders_enabled: boolean;
 };
 
 export const ACTIVITY_OPTIONS: { value: ActivityLevel; label: string }[] = [
@@ -40,3 +58,5 @@ export const SEX_OPTIONS: { value: Sex; label: string }[] = [
   { value: 'male', label: 'Чоловік' },
   { value: 'female', label: 'Жінка' },
 ];
+
+export const GOAL_OPTIONS: Goal[] = ['cut', 'lean_bulk', 'maintain', 'aggressive_bulk'];

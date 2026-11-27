@@ -35,10 +35,53 @@ export function shiftDayKey(dayKey: string, deltaDays: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
+function kyivOffsetMinutes(date: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: MEAL_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const asUTC = Date.UTC(
+    Number(lookup.year),
+    Number(lookup.month) - 1,
+    Number(lookup.day),
+    Number(lookup.hour),
+    Number(lookup.minute),
+    Number(lookup.second),
+  );
+  return (asUTC - date.getTime()) / 60000;
+}
+
+function formatOffset(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const hours = String(Math.floor(abs / 60)).padStart(2, '0');
+  const minutes = String(abs % 60).padStart(2, '0');
+  return `${sign}${hours}:${minutes}`;
+}
+
+export function kyivMidnightISO(dayKey: string): string {
+  const [year, month, day] = dayKey.split('-').map(Number);
+  const wanted = Date.UTC(year, month - 1, day, 0, 0, 0);
+  let utcMs = wanted;
+  for (let i = 0; i < 2; i += 1) {
+    const offsetMinutes = kyivOffsetMinutes(new Date(utcMs));
+    utcMs = wanted - offsetMinutes * 60000;
+  }
+  const offsetMinutes = kyivOffsetMinutes(new Date(utcMs));
+  return `${dayKey}T00:00:00${formatOffset(offsetMinutes)}`;
+}
+
 export function dayKeyToRangeISO(fromKey: string, toKeyInclusive: string): DateRange {
   return {
-    from: `${fromKey}T00:00:00+03:00`,
-    to: `${shiftDayKey(toKeyInclusive, 1)}T00:00:00+03:00`,
+    from: kyivMidnightISO(fromKey),
+    to: kyivMidnightISO(shiftDayKey(toKeyInclusive, 1)),
   };
 }
 
@@ -100,7 +143,7 @@ export function fillDailySeries(
     const existing = byDay.get(cursor);
     out.push(
       existing ?? {
-        date: `${cursor}T00:00:00+03:00`,
+        date: kyivMidnightISO(cursor),
         calories: 0,
         protein: 0,
         fat: 0,

@@ -29,6 +29,8 @@ type API struct {
 	meals              *service.MealService
 	auth               *service.AuthService
 	profile            *service.ProfileService
+	advice             *service.AdviceService
+	body               *service.BodyService
 	health             HealthChecker
 	corsAllowedOrigins []string
 	logger             *slog.Logger
@@ -38,6 +40,8 @@ func NewAPI(
 	meals *service.MealService,
 	auth *service.AuthService,
 	profile *service.ProfileService,
+	advice *service.AdviceService,
+	body *service.BodyService,
 	health HealthChecker,
 	corsAllowedOrigins []string,
 	logger *slog.Logger,
@@ -49,6 +53,8 @@ func NewAPI(
 		meals:              meals,
 		auth:               auth,
 		profile:            profile,
+		advice:             advice,
+		body:               body,
 		health:             health,
 		corsAllowedOrigins: corsAllowedOrigins,
 		logger:             logger,
@@ -71,6 +77,8 @@ func (a *API) Router(telegramWebhookPath string, telegramHandler http.Handler) h
 
 	r.Get("/api/health", a.handleHealth)
 	r.Post(telegramWebhookPath, telegramHandler.ServeHTTP)
+	r.Get("/api/health/google/callback", a.handleGoogleCallback)
+	r.Post("/api/health/apple/ingest", a.handleAppleIngest)
 
 	r.Post("/api/auth/register", a.handleRegister)
 	r.Post("/api/auth/login", a.handleLogin)
@@ -82,11 +90,23 @@ func (a *API) Router(telegramWebhookPath string, telegramHandler http.Handler) h
 		pr.Get("/api/profile", a.handleGetProfile)
 		pr.Patch("/api/profile", a.handleUpdateProfile)
 		pr.Get("/api/stats/summary", a.handleStatsSummary)
+		pr.Get("/api/stats/micros", a.handleStatsMicros)
+		pr.Get("/api/advice/latest", a.handleLatestAdvice)
+		pr.Post("/api/advice/generate", a.handleGenerateAdvice)
 		pr.Get("/api/meals", a.handleListMeals)
 		pr.Post("/api/meals", a.handleCreateMeal)
 		pr.Patch("/api/meals/reorder", a.handleReorderMeals)
 		pr.Patch("/api/meals/{id}", a.handleUpdateMeal)
 		pr.Delete("/api/meals/{id}", a.handleDeleteMeal)
+		pr.Get("/api/body/status", a.handleBodyStatus)
+		pr.Get("/api/body/measurements", a.handleListBodyMeasurements)
+		pr.Post("/api/body/measurements", a.handleCreateBodyMeasurement)
+		pr.Delete("/api/body/measurements/{id}", a.handleDeleteBodyMeasurement)
+		pr.Get("/api/health/google/connect", a.handleGoogleConnect)
+		pr.Post("/api/health/google/sync", a.handleGoogleSync)
+		pr.Delete("/api/health/google", a.handleGoogleDisconnect)
+		pr.Post("/api/health/apple/enable", a.handleAppleEnable)
+		pr.Delete("/api/health/apple", a.handleAppleDisconnect)
 	})
 
 	return r
@@ -232,6 +252,56 @@ func (a *API) handleStatsSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, summary)
+}
+
+func (a *API) handleStatsMicros(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	from, to, err := parseDateRange(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	summary, err := a.meals.GetMicroStats(r.Context(), userID, from, to)
+	if err != nil {
+		a.logger.Error("stats micros", "err", err)
+		writeError(w, http.StatusNotFound, "user or stats not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
+func (a *API) handleLatestAdvice(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	advice, err := a.advice.Latest(r.Context(), userID)
+	if err != nil {
+		a.logger.Error("latest advice", "err", err)
+		writeError(w, http.StatusInternalServerError, "failed to load advice")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"advice": advice})
+}
+
+func (a *API) handleGenerateAdvice(w http.ResponseWriter, r *http.Request) {
+	userID, ok := userIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	advice, err := a.advice.Generate(r.Context(), userID)
+	if err != nil {
+		a.logger.Error("generate advice", "err", err)
+		writeError(w, http.StatusBadRequest, "failed to generate advice")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"advice": advice})
 }
 
 func parseDateRange(r *http.Request) (from, to time.Time, err error) {

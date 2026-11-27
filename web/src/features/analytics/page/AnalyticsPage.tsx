@@ -13,6 +13,7 @@ import { PeriodSelector } from '../components/PeriodSelector';
 import { TotalsRow } from '../components/TotalsRow';
 import {
   Brand,
+  DashboardSplit,
   GhostButton,
   Lead,
   PageShell,
@@ -23,6 +24,9 @@ import {
   TopBar,
   UserMeta,
 } from '../styled-components/analytics.styles';
+import { AdvicePanel } from '../../advice/components/AdvicePanel';
+import { fetchLatestAdvice, fetchMicroStats } from '../../advice/apiService/adviceApi';
+import type { DailyAdvice, MicroStatsSummary } from '../../advice/utils/types';
 import {
   dayKeyToRangeISO,
   fillDailySeries,
@@ -34,6 +38,8 @@ import {
 import type { Meal, MealItemInput, PeriodKey, StatsSummary } from '../utils/types';
 import type { PublicUser } from '../../auth/utils/types';
 import { ProfileForm } from '../../profile/components/ProfileForm';
+import type { DailyTargets } from '../../profile/utils/types';
+import { BodyPanel } from '../../body/components/BodyPanel';
 import { LanguageSwitcher } from '../../../i18n/LanguageSwitcher';
 import { useI18n } from '../../../i18n/I18nProvider';
 
@@ -57,6 +63,9 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
   const [appliedCustom, setAppliedCustom] = useState<{ from: string; to: string } | null>(null);
   const [summary, setSummary] = useState<StatsSummary | null>(null);
   const [meals, setMeals] = useState<Meal[]>([]);
+  const [micros, setMicros] = useState<MicroStatsSummary | null>(null);
+  const [advice, setAdvice] = useState<DailyAdvice | null>(null);
+  const [targets, setTargets] = useState<DailyTargets | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [reloadKey, setReloadKey] = useState(0);
@@ -81,9 +90,11 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
 
     void (async () => {
       try {
-        const [stats, mealsResponse] = await Promise.all([
+        const [stats, mealsResponse, microStats, adviceResponse] = await Promise.all([
           fetchStatsSummary(from, to),
           fetchMeals(from, to),
+          fetchMicroStats(from, to),
+          fetchLatestAdvice(),
         ]);
         if (cancelled) {
           return;
@@ -91,6 +102,8 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
         startTransition(() => {
           setSummary(stats);
           setMeals(mealsResponse.meals);
+          setMicros(microStats);
+          setAdvice(adviceResponse.advice);
         });
       } catch (err) {
         if (cancelled) {
@@ -176,7 +189,7 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
       <Section>
         <SectionTitle>{t('profileTitle')}</SectionTitle>
         <SectionLead>{t('profileLead')}</SectionLead>
-        <ProfileForm onUnauthorized={onLogout} />
+        <ProfileForm onUnauthorized={onLogout} onTargetsChange={setTargets} />
       </Section>
 
       <PeriodSelector
@@ -194,12 +207,25 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
 
       {summary ? (
         <>
-          <TotalsRow summary={summary} />
-          <Section>
-            <SectionTitle>{t('trendTitle')}</SectionTitle>
-            <SectionLead>{t('trendLead')}</SectionLead>
-            <CaloriesChart daily={chartDaily} />
-          </Section>
+          <DashboardSplit>
+            <div>
+              <TotalsRow summary={summary} targets={targets} />
+              <Section>
+                <SectionTitle>{t('trendTitle')}</SectionTitle>
+                <SectionLead>{t('trendLead')}</SectionLead>
+                <CaloriesChart daily={chartDaily} targets={targets} />
+              </Section>
+            </div>
+            <Section>
+              <SectionTitle>{t('adviceTitle')}</SectionTitle>
+              <AdvicePanel
+                micros={micros}
+                advice={advice}
+                onAdviceChange={setAdvice}
+                onUnauthorized={onLogout}
+              />
+            </Section>
+          </DashboardSplit>
           <Section>
             <SectionTitle>{t('historyTitle')}</SectionTitle>
             <SectionLead>
@@ -215,6 +241,12 @@ export function AnalyticsPage({ user, onLogout }: AnalyticsPageProps) {
           </Section>
         </>
       ) : null}
+
+      <Section>
+        <SectionTitle>{t('bodyTitle')}</SectionTitle>
+        <SectionLead>{t('bodyLead')}</SectionLead>
+        <BodyPanel from={rangeKeys.fromKey} to={rangeKeys.toKey} onUnauthorized={onLogout} />
+      </Section>
     </PageShell>
   );
 }

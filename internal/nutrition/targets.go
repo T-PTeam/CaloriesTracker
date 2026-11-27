@@ -46,15 +46,16 @@ func CalculateDailyTargets(profile domain.UserProfile) (domain.DailyTargets, err
 	}
 
 	tdee := bmr * activityFactors[profile.ActivityLevel]
+	calories := tdee * domain.GoalCalorieFactor(profile.Goal)
 	protein := weight * proteinPerKg[profile.ActivityLevel]
-	fat := tdee * 0.30 / 9
-	carbs := (tdee - protein*4 - fat*9) / 4
+	fat := calories * 0.30 / 9
+	carbs := (calories - protein*4 - fat*9) / 4
 	if carbs < 0 {
 		carbs = 0
 	}
 
 	return domain.DailyTargets{
-		Calories: round1(tdee),
+		Calories: round1(calories),
 		Protein:  round1(protein),
 		Fat:      round1(fat),
 		Carbs:    round1(carbs),

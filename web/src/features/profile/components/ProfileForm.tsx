@@ -13,15 +13,17 @@ import { fetchProfile, updateProfile } from '../apiService/profileApi';
 import { ProfileFieldsGrid } from '../styled-components/profile.styles';
 import {
   ACTIVITY_OPTIONS,
+  GOAL_OPTIONS,
   SEX_OPTIONS,
   type ActivityLevel,
+  type Goal,
+  type DailyTargets,
   type Sex,
-  type UserProfile,
 } from '../utils/types';
-import { DailyTargetsRow } from './DailyTargetsRow';
 
 type ProfileFormProps = {
   onUnauthorized: () => void;
+  onTargetsChange?: (targets: DailyTargets | null) => void;
 };
 
 const SEX_LABEL_KEYS: Record<Sex, 'sexMale' | 'sexFemale'> = {
@@ -40,14 +42,28 @@ const ACTIVITY_LABEL_KEYS: Record<
   very_active: 'actVeryActive',
 };
 
-export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
+const GOAL_LABEL_KEYS: Record<
+  Goal,
+  'goalCut' | 'goalLeanBulk' | 'goalMaintain' | 'goalAggressiveBulk'
+> = {
+  cut: 'goalCut',
+  lean_bulk: 'goalLeanBulk',
+  maintain: 'goalMaintain',
+  aggressive_bulk: 'goalAggressiveBulk',
+};
+
+export function ProfileForm({ onUnauthorized, onTargetsChange }: ProfileFormProps) {
   const { t } = useI18n();
   const [weight, setWeight] = useState('');
   const [height, setHeight] = useState('');
   const [age, setAge] = useState('');
   const [sex, setSex] = useState<Sex | ''>('');
   const [activity, setActivity] = useState<ActivityLevel | ''>('');
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [goal, setGoal] = useState<Goal>('maintain');
+  const [goalWeight, setGoalWeight] = useState('');
+  const [bodyFat, setBodyFat] = useState('');
+  const [trainingDays, setTrainingDays] = useState('');
+  const [reminders, setReminders] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,12 +76,19 @@ export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
         if (cancelled) {
           return;
         }
-        setProfile(data);
+        onTargetsChange?.(data.daily_targets);
         setWeight(data.weight_kg != null ? String(data.weight_kg) : '');
         setHeight(data.height_cm != null ? String(data.height_cm) : '');
         setAge(data.age != null ? String(data.age) : '');
         setSex(data.sex || '');
         setActivity(data.activity_level || '');
+        setGoal(data.goal || 'maintain');
+        setGoalWeight(data.goal_weight_kg != null ? String(data.goal_weight_kg) : '');
+        setBodyFat(data.body_fat_pct != null ? String(data.body_fat_pct) : '');
+        setTrainingDays(
+          data.training_days_per_week != null ? String(data.training_days_per_week) : '',
+        );
+        setReminders(data.reminders_enabled !== false);
       } catch (err) {
         if (cancelled) {
           return;
@@ -84,7 +107,7 @@ export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
     return () => {
       cancelled = true;
     };
-  }, [onUnauthorized, t]);
+  }, [onUnauthorized, onTargetsChange, t]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -103,6 +126,22 @@ export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
       return;
     }
 
+    const goalWeightKg = goalWeight.trim() === '' ? null : Number(goalWeight);
+    const bodyFatPct = bodyFat.trim() === '' ? null : Number(bodyFat);
+    const trainingDaysValue = trainingDays.trim() === '' ? null : Number(trainingDays);
+    if (goalWeightKg != null && !Number.isFinite(goalWeightKg)) {
+      setError(t('checkMetrics'));
+      return;
+    }
+    if (bodyFatPct != null && !Number.isFinite(bodyFatPct)) {
+      setError(t('checkMetrics'));
+      return;
+    }
+    if (trainingDaysValue != null && !Number.isFinite(trainingDaysValue)) {
+      setError(t('checkMetrics'));
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await updateProfile({
@@ -111,8 +150,13 @@ export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
         age: Math.round(ageValue),
         sex,
         activity_level: activity,
+        goal,
+        goal_weight_kg: goalWeightKg,
+        body_fat_pct: bodyFatPct,
+        training_days_per_week: trainingDaysValue == null ? null : Math.round(trainingDaysValue),
+        reminders_enabled: reminders,
       });
-      setProfile(updated);
+      onTargetsChange?.(updated.daily_targets);
     } catch (err) {
       const message = err instanceof Error ? err.message : t('profileSaveFailed');
       setError(message);
@@ -194,6 +238,59 @@ export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
               ))}
             </FormSelect>
           </FormField>
+          <FormField>
+            {t('goalPlan')}
+            <FormSelect value={goal} onChange={(e) => setGoal(e.target.value as Goal)} required>
+              {GOAL_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {t(GOAL_LABEL_KEYS[option])}
+                </option>
+              ))}
+            </FormSelect>
+          </FormField>
+          <FormField>
+            {t('goalWeightKg')}
+            <FormInput
+              type="number"
+              min={1}
+              max={499}
+              step="0.1"
+              value={goalWeight}
+              onChange={(e) => setGoalWeight(e.target.value)}
+            />
+          </FormField>
+          <FormField>
+            {t('bodyFatPct')}
+            <FormInput
+              type="number"
+              min={1}
+              max={69}
+              step="0.1"
+              value={bodyFat}
+              onChange={(e) => setBodyFat(e.target.value)}
+            />
+          </FormField>
+          <FormField>
+            {t('trainingDays')}
+            <FormInput
+              type="number"
+              min={0}
+              max={7}
+              step="1"
+              value={trainingDays}
+              onChange={(e) => setTrainingDays(e.target.value)}
+            />
+          </FormField>
+          <FormField>
+            {t('remindersEnabled')}
+            <FormSelect
+              value={reminders ? 'on' : 'off'}
+              onChange={(e) => setReminders(e.target.value === 'on')}
+            >
+              <option value="on">{t('remindersOn')}</option>
+              <option value="off">{t('remindersOff')}</option>
+            </FormSelect>
+          </FormField>
         </ProfileFieldsGrid>
         {error ? <StatusText $error>{error}</StatusText> : null}
         <ActionRow>
@@ -202,7 +299,6 @@ export function ProfileForm({ onUnauthorized }: ProfileFormProps) {
           </SmallButton>
         </ActionRow>
       </FormPanel>
-      {profile?.daily_targets ? <DailyTargetsRow targets={profile.daily_targets} /> : null}
     </>
   );
 }
