@@ -11,12 +11,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/joho/godotenv"
 
 	"github.com/root1/calories-tracker/internal/config"
 	"github.com/root1/calories-tracker/internal/healthfit"
 	"github.com/root1/calories-tracker/internal/httpapi"
 	"github.com/root1/calories-tracker/internal/parser"
+	"github.com/root1/calories-tracker/internal/redisx"
 	"github.com/root1/calories-tracker/internal/scheduler"
 	"github.com/root1/calories-tracker/internal/service"
 	"github.com/root1/calories-tracker/internal/storage/postgres"
@@ -33,6 +35,18 @@ func main() {
 	if err != nil {
 		logger.Error("config", "err", err)
 		os.Exit(1)
+	}
+
+	if cfg.SentryDSN != "" {
+		if err := sentry.Init(sentry.ClientOptions{
+			Dsn:         cfg.SentryDSN,
+			Release:     cfg.SentryRelease,
+			Environment: "production",
+		}); err != nil {
+			logger.Error("sentry", "err", err)
+		} else {
+			defer sentry.Flush(2 * time.Second)
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -66,9 +80,16 @@ func main() {
 	})
 	body := service.NewBodyService(store, googleFit, cfg.JWTSecret, cfg.WebAppURL, cfg.PublicAPIURL)
 	bot := telegram.NewBotClient(cfg.TelegramBotToken, cfg.RequestTimeout)
-	tgHandler := telegram.NewHandler(meals, auth, bot, store, cfg.WebAppURL, logger)
+	tgHandler := telegram.NewHandler(meals, auth, bot, store, cfg.WebAppURL, cfg.APISecret, logger)
+	cache, err := redisx.Open(cfg.RedisURL)
+	if err != nil {
+		logger.Error("redis", "err", err)
+		os.Exit(1)
+	}
+	defer cache.Close()
 	api := httpapi.NewAPI(meals, auth, profile, advice, body, store, cfg.CORSAllowedOrigins, logger)
-	jobs := scheduler.New(store, meals, profile, mealParser, body, bot, logger)
+	api.SetLimiter(cache)
+	jobs := scheduler.New(store, meals, profile, mealParser, body, bot, cache, logger)
 	go jobs.Run(ctx)
 
 	server := &http.Server{

@@ -69,6 +69,17 @@ export const AuthError = styled.p`
   font-size: 0.92rem;
 `;
 
+export const LegalNote = styled.p`
+  margin: 0.25rem 0 0;
+  color: ${theme.colors.muted};
+  font-size: 0.85rem;
+  line-height: 1.4;
+
+  a {
+    color: ${theme.colors.accent};
+  }
+`;
+
 export const AuthSwitch = styled.p`
   margin: 1.25rem 0 0;
   color: ${theme.colors.muted};

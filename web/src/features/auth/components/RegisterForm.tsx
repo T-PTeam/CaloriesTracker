@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import { register } from '../apiService/authApi';
 import {
@@ -10,6 +11,7 @@ import {
   AuthSwitch,
   Field,
   Input,
+  LegalNote,
   SubmitButton,
 } from '../styled-components/auth.styles';
 import { LanguageSwitcher } from '../../../i18n/LanguageSwitcher';
@@ -91,6 +93,10 @@ export function RegisterForm({ onSuccess, onGoLogin }: RegisterFormProps) {
           />
         </Field>
         {error ? <AuthError>{error}</AuthError> : null}
+        <LegalNote>
+          {t('agreeLegal')} <Link to="/terms">{t('footerTerms')}</Link> ·{' '}
+          <Link to="/privacy">{t('footerPrivacy')}</Link>
+        </LegalNote>
         <SubmitButton type="submit" disabled={loading}>
           {loading ? t('registering') : t('createAccount')}
         </SubmitButton>

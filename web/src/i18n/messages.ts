@@ -175,6 +175,37 @@ const uk = {
   bodySrcManual: 'вручну',
   bodySrcGoogle: 'Google Fit',
   bodySrcApple: 'Apple Health',
+  heroTitle: 'Рахуй їжу з Telegram',
+  heroLead: 'Напиши боту, що з’їв. Ми порахуємо калорії, БЖВ і покажемо аналітику лише тобі.',
+  heroCtaRegister: 'Створити акаунт',
+  heroCtaLogin: 'Увійти',
+  heroCtaTelegram: 'Відкрити бота',
+  howTitle: 'Як це працює',
+  howStep1: 'Напиши боту /start і візьми 6-значний код (15 хвилин).',
+  howStep2: 'Зареєструйся на сайті: email, пароль і цей код.',
+  howStep3: 'Надсилай страви текстом. Дашборд покаже лише твої дані.',
+  estimateDisclaimer: 'Калорії та БЖВ — оцінка моделі, не медична порада і не лабораторний аналіз.',
+  navLogin: 'Увійти',
+  navRegister: 'Реєстрація',
+  navApp: 'Кабінет',
+  footerPrivacy: 'Конфіденційність',
+  footerTerms: 'Умови',
+  footerSupport: 'Підтримка',
+  cookieLead:
+    'Необхідне сховище входу лишається увімкненим. Google Analytics завантажується лише після «Прийняти».',
+  cookieAccept: 'Прийняти',
+  cookieReject: 'Відхилити',
+  onboardTitle: 'Старт',
+  onboardBot: 'Відкрий бота в Telegram і надішли /start, якщо ще не робив цього.',
+  onboardProfile: 'Заповни профіль у кабінеті — так з’явиться денна норма.',
+  onboardDismiss: 'Зрозуміло',
+  agreeLegal: 'Створюючи акаунт, ти погоджуєшся з',
+  privacyTitle: 'Конфіденційність',
+  privacyBody:
+    'Контролер: Calories Tracker (calories.fittracker.store). Контакт: support@calories.fittracker.store.\n\nМи зберігаємо email, хеш пароля, Telegram id, прийоми їжі, профіль (вага, зріст, вік, стать, активність, ціль) і, якщо ти підключиш, дані Google Fit або Apple Health webhook.\n\nТекст страв обробляє OpenAI, щоб оцінити калорії та нутрієнти. Повідомлення приймає Telegram. Це обробники, не власники твого акаунта.\n\nДані тримаємо, поки акаунт існує. Напиши на support@calories.fittracker.store, щоб отримати копію або видалити акаунт.\n\nОцінки їжі не є медичною порадою.\n\nСайт може використовувати Google Analytics лише після згоди в банері cookies.',
+  termsTitle: 'Умови користування',
+  termsBody:
+    'Сервіс дає облік їжі через Telegram-бота і веб-кабінет. Калорії, БЖВ, вітаміни та поради — автоматичні оцінки. Не покладайся на них для діагностики чи лікування.\n\nТи відповідаєш за свій акаунт і за те, що надсилаєш боту. Не надсилай дані інших людей без їхньої згоди.\n\nМи можемо обмежити доступ, якщо запити шкодять сервісу (спам, зловживання API).\n\nПідтримка: support@calories.fittracker.store.',
 } as const;
 
 const en: Record<TranslationKey, string> = {
@@ -350,6 +381,38 @@ const en: Record<TranslationKey, string> = {
   bodySrcManual: 'manual',
   bodySrcGoogle: 'Google Fit',
   bodySrcApple: 'Apple Health',
+  heroTitle: 'Log meals from Telegram',
+  heroLead:
+    'Tell the bot what you ate. We estimate calories and macros and show analytics only to you.',
+  heroCtaRegister: 'Create account',
+  heroCtaLogin: 'Sign in',
+  heroCtaTelegram: 'Open the bot',
+  howTitle: 'How it works',
+  howStep1: 'Send /start to the bot and copy the 6-digit code (valid 15 minutes).',
+  howStep2: 'Register on the site with email, password, and that code.',
+  howStep3: 'Send meals as text. The dashboard shows only your data.',
+  estimateDisclaimer:
+    'Calories and macros are model estimates, not medical advice or a lab analysis.',
+  navLogin: 'Sign in',
+  navRegister: 'Register',
+  navApp: 'App',
+  footerPrivacy: 'Privacy',
+  footerTerms: 'Terms',
+  footerSupport: 'Support',
+  cookieLead: 'Sign-in storage stays on. Google Analytics loads only after Accept.',
+  cookieAccept: 'Accept',
+  cookieReject: 'Reject',
+  onboardTitle: 'Start here',
+  onboardBot: 'Open the Telegram bot and send /start if you have not yet.',
+  onboardProfile: 'Fill in your profile so daily targets appear.',
+  onboardDismiss: 'Got it',
+  agreeLegal: 'By creating an account you agree to the',
+  privacyTitle: 'Privacy',
+  privacyBody:
+    'Controller: Calories Tracker (calories.fittracker.store). Contact: support@calories.fittracker.store.\n\nWe store email, a password hash, Telegram id, meals, profile (weight, height, age, sex, activity, goal) and, if you connect them, Google Fit or Apple Health webhook measurements.\n\nMeal text is sent to OpenAI to estimate calories and nutrients. Telegram delivers bot messages. They process data for us; they do not own your account.\n\nWe keep data while the account exists. Email support@calories.fittracker.store to export or delete it.\n\nFood estimates are not medical advice.\n\nThe site may use Google Analytics only after you accept cookies.',
+  termsTitle: 'Terms',
+  termsBody:
+    'The service logs meals via a Telegram bot and a web dashboard. Calories, macros, vitamins, and tips are automatic estimates. Do not use them for diagnosis or treatment.\n\nYou are responsible for your account and for what you send the bot. Do not send other people’s data without their consent.\n\nWe may limit access if requests harm the service (spam or API abuse).\n\nSupport: support@calories.fittracker.store.',
 };
 
 export const dictionaries: Record<Locale, Record<TranslationKey, string>> = {

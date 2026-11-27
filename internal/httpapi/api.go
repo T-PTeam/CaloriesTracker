@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/go-chi/cors"
 
 	"github.com/root1/calories-tracker/internal/parser"
+	"github.com/root1/calories-tracker/internal/redisx"
 	"github.com/root1/calories-tracker/internal/service"
 )
 
@@ -33,6 +35,7 @@ type API struct {
 	body               *service.BodyService
 	health             HealthChecker
 	corsAllowedOrigins []string
+	limiter            *redisx.Client
 	logger             *slog.Logger
 }
 
@@ -67,6 +70,7 @@ func (a *API) Router(telegramWebhookPath string, telegramHandler http.Handler) h
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 	r.Use(a.logRequests)
+	r.Use(limitBody(1 << 20))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   a.corsAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PATCH", "DELETE", "OPTIONS"},
@@ -76,12 +80,12 @@ func (a *API) Router(telegramWebhookPath string, telegramHandler http.Handler) h
 	}))
 
 	r.Get("/api/health", a.handleHealth)
-	r.Post(telegramWebhookPath, telegramHandler.ServeHTTP)
+	r.With(a.limit("webhook", 120, time.Minute)).Post(telegramWebhookPath, telegramHandler.ServeHTTP)
 	r.Get("/api/health/google/callback", a.handleGoogleCallback)
 	r.Post("/api/health/apple/ingest", a.handleAppleIngest)
 
-	r.Post("/api/auth/register", a.handleRegister)
-	r.Post("/api/auth/login", a.handleLogin)
+	r.With(a.limit("auth", 30, time.Minute)).Post("/api/auth/register", a.handleRegister)
+	r.With(a.limit("auth", 30, time.Minute)).Post("/api/auth/login", a.handleLogin)
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(a.requireAuth)
@@ -92,7 +96,7 @@ func (a *API) Router(telegramWebhookPath string, telegramHandler http.Handler) h
 		pr.Get("/api/stats/summary", a.handleStatsSummary)
 		pr.Get("/api/stats/micros", a.handleStatsMicros)
 		pr.Get("/api/advice/latest", a.handleLatestAdvice)
-		pr.Post("/api/advice/generate", a.handleGenerateAdvice)
+		pr.With(a.limit("advice", 6, time.Minute)).Post("/api/advice/generate", a.handleGenerateAdvice)
 		pr.Get("/api/meals", a.handleListMeals)
 		pr.Post("/api/meals", a.handleCreateMeal)
 		pr.Patch("/api/meals/reorder", a.handleReorderMeals)
@@ -110,6 +114,42 @@ func (a *API) Router(telegramWebhookPath string, telegramHandler http.Handler) h
 	})
 
 	return r
+}
+
+func (a *API) SetLimiter(limiter *redisx.Client) {
+	a.limiter = limiter
+}
+
+func (a *API) limit(bucket string, max int64, window time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if a.limiter == nil || a.limiter.Allow(r.Context(), "rl:"+bucket+":"+clientIP(r), max, window) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			writeError(w, http.StatusTooManyRequests, "too many requests")
+		})
+	}
+}
+
+func clientIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func limitBody(n int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Body = http.MaxBytesReader(w, r.Body, n)
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func (a *API) logRequests(next http.Handler) http.Handler {

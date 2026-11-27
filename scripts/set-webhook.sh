@@ -72,8 +72,23 @@ echo "Checking bot token via getMe..."
 ME="$(curl -sS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe")"
 echo "$ME" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("ok=", d.get("ok"), "username=", (d.get("result") or {}).get("username")); raise SystemExit(0 if d.get("ok") else 1)'
 
+if [[ -z "${API_SECRET:-}" ]]; then
+  echo "API_SECRET is required so Telegram can sign the webhook"
+  exit 1
+fi
+SECRET_TOKEN="$(python3 - <<'PY'
+import hashlib, os, re
+secret = os.environ["API_SECRET"]
+if re.fullmatch(r"[A-Za-z0-9_-]{1,256}", secret):
+    print(secret)
+else:
+    print(hashlib.sha256(secret.encode()).hexdigest())
+PY
+)"
 echo "Setting webhook to: $WEBHOOK_URL"
-RESP="$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" -d "url=${WEBHOOK_URL}")"
+RESP="$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+  --data-urlencode "url=${WEBHOOK_URL}" \
+  --data-urlencode "secret_token=${SECRET_TOKEN}")"
 echo "$RESP"
 
 # #region agent log

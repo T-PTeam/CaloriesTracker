@@ -12,8 +12,10 @@
     "prettier:check": "prettier --check \"src/**/*.{ts,tsx,css,json}\""
   },
   "dependencies": {
+    "@sentry/react": "^11.19.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.7",
     "recharts": "^3.10.1",
     "styled-components": "^6.5.0"
   },

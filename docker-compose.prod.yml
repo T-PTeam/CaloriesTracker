@@ -1,6 +1,16 @@
 name: calories-tracker
 
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+    restart: unless-stopped
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -20,14 +30,21 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        SENTRY_RELEASE: ${SENTRY_RELEASE:-}
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-calories}:${POSTGRES_PASSWORD:-calories}@postgres:5432/${POSTGRES_DB:-calories}?sslmode=disable
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-calories}:${POSTGRES_PASSWORD:-calories}@postgres:5432/${POSTGRES_DB:-calories}?sslmode=disable}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       HTTP_ADDR: ":8080"
       MIGRATIONS_PATH: /app/migrations
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -37,6 +54,10 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ""
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_GA_MEASUREMENT_ID: ${VITE_GA_MEASUREMENT_ID:-}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-support@calories.fittracker.store}
+        VITE_TELEGRAM_BOT_URL: ${VITE_TELEGRAM_BOT_URL:-}
     ports:
       - "${WEB_PORT:-8088}:80"
     depends_on:

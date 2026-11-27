@@ -14,6 +14,10 @@ import (
 	"github.com/root1/calories-tracker/internal/telegram"
 )
 
+type Locker interface {
+	TryLock(ctx context.Context, key string, ttl time.Duration) (bool, error)
+}
+
 type Scheduler struct {
 	store   *postgres.Store
 	meals   *service.MealService
@@ -21,6 +25,7 @@ type Scheduler struct {
 	ai      parser.NutritionAI
 	body    *service.BodyService
 	bot     *telegram.BotClient
+	locker  Locker
 	logger  *slog.Logger
 }
 
@@ -31,6 +36,7 @@ func New(
 	ai parser.NutritionAI,
 	body *service.BodyService,
 	bot *telegram.BotClient,
+	locker Locker,
 	logger *slog.Logger,
 ) *Scheduler {
 	return &Scheduler{
@@ -40,6 +46,7 @@ func New(
 		ai:      ai,
 		body:    body,
 		bot:     bot,
+		locker:  locker,
 		logger:  logger,
 	}
 }
@@ -59,6 +66,15 @@ func (s *Scheduler) Run(ctx context.Context) {
 }
 
 func (s *Scheduler) tick(ctx context.Context) {
+	if s.locker != nil {
+		ok, err := s.locker.TryLock(ctx, "lock:scheduler", 25*time.Second)
+		if err != nil || !ok {
+			if err != nil {
+				s.logger.Error("scheduler lock", "err", err)
+			}
+			return
+		}
+	}
 	now := time.Now().In(parser.MealLocation())
 	day := now.Format("2006-01-02")
 
@@ -218,4 +234,3 @@ func (s *Scheduler) adviseUser(
 	}
 	return nil
 }
-

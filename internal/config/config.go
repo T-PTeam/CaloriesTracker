@@ -8,44 +8,50 @@ import (
 )
 
 type Config struct {
-	HTTPAddr               string
-	DatabaseURL            string
-	OpenAIAPIKey           string
-	OpenAIModel            string
-	TelegramBotToken       string
-	TelegramWebhookPath    string
-	APISecret              string
-	JWTSecret              string
-	CORSAllowedOrigins     []string
-	WebAppURL              string
-	PublicAPIURL           string
-	GoogleOAuthClientID    string
+	HTTPAddr                string
+	DatabaseURL             string
+	OpenAIAPIKey            string
+	OpenAIModel             string
+	TelegramBotToken        string
+	TelegramWebhookPath     string
+	APISecret               string
+	JWTSecret               string
+	CORSAllowedOrigins      []string
+	WebAppURL               string
+	PublicAPIURL            string
+	GoogleOAuthClientID     string
 	GoogleOAuthClientSecret string
-	GoogleOAuthRedirectURL string
-	ShutdownTimeout        time.Duration
-	RequestTimeout         time.Duration
+	GoogleOAuthRedirectURL  string
+	ShutdownTimeout         time.Duration
+	RequestTimeout          time.Duration
+	RedisURL                string
+	SentryDSN               string
+	SentryRelease           string
 }
 
 func Load() (Config, error) {
 	apiSecret := os.Getenv("API_SECRET")
 	webAppURL := getEnv("WEB_APP_URL", "https://calories.fittracker.store")
 	cfg := Config{
-		HTTPAddr:               getEnv("HTTP_ADDR", ":8080"),
-		DatabaseURL:            os.Getenv("DATABASE_URL"),
-		OpenAIAPIKey:           os.Getenv("OPENAI_API_KEY"),
-		OpenAIModel:            getEnv("OPENAI_MODEL", "gpt-4o"),
-		TelegramBotToken:       os.Getenv("TELEGRAM_BOT_TOKEN"),
-		TelegramWebhookPath:    getEnv("TELEGRAM_WEBHOOK_PATH", "/telegram/webhook"),
-		APISecret:              apiSecret,
-		JWTSecret:              getEnv("JWT_SECRET", apiSecret),
-		CORSAllowedOrigins:     parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")),
-		WebAppURL:              webAppURL,
-		PublicAPIURL:           getEnv("PUBLIC_API_URL", webAppURL),
-		GoogleOAuthClientID:    os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
+		HTTPAddr:                getEnv("HTTP_ADDR", ":8080"),
+		DatabaseURL:             os.Getenv("DATABASE_URL"),
+		OpenAIAPIKey:            os.Getenv("OPENAI_API_KEY"),
+		OpenAIModel:             getEnv("OPENAI_MODEL", "gpt-4o"),
+		TelegramBotToken:        os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramWebhookPath:     getEnv("TELEGRAM_WEBHOOK_PATH", "/telegram/webhook"),
+		APISecret:               apiSecret,
+		JWTSecret:               getEnv("JWT_SECRET", apiSecret),
+		CORSAllowedOrigins:      parseCSV(getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")),
+		WebAppURL:               webAppURL,
+		PublicAPIURL:            getEnv("PUBLIC_API_URL", webAppURL),
+		GoogleOAuthClientID:     os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
 		GoogleOAuthClientSecret: os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
-		GoogleOAuthRedirectURL: getEnv("GOOGLE_OAUTH_REDIRECT_URL", strings.TrimRight(webAppURL, "/")+"/api/health/google/callback"),
-		ShutdownTimeout:        getDuration("SHUTDOWN_TIMEOUT", 15*time.Second),
-		RequestTimeout:         getDuration("REQUEST_TIMEOUT", 60*time.Second),
+		GoogleOAuthRedirectURL:  getEnv("GOOGLE_OAUTH_REDIRECT_URL", strings.TrimRight(webAppURL, "/")+"/api/health/google/callback"),
+		ShutdownTimeout:         getDuration("SHUTDOWN_TIMEOUT", 15*time.Second),
+		RequestTimeout:          getDuration("REQUEST_TIMEOUT", 60*time.Second),
+		RedisURL:                os.Getenv("REDIS_URL"),
+		SentryDSN:               os.Getenv("SENTRY_DSN"),
+		SentryRelease:           os.Getenv("SENTRY_RELEASE"),
 	}
 
 	if cfg.DatabaseURL == "" {

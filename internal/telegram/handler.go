@@ -3,6 +3,7 @@ package telegram
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -145,6 +146,7 @@ type Handler struct {
 	bot            *BotClient
 	clarifications ClarificationStore
 	webURL         string
+	webhookSecret  string
 	logger         *slog.Logger
 }
 
@@ -154,6 +156,7 @@ func NewHandler(
 	bot *BotClient,
 	clarifications ClarificationStore,
 	webURL string,
+	webhookSecret string,
 	logger *slog.Logger,
 ) *Handler {
 	webURL = strings.TrimRight(strings.TrimSpace(webURL), "/")
@@ -166,13 +169,29 @@ func NewHandler(
 		bot:            bot,
 		clarifications: clarifications,
 		webURL:         webURL,
+		webhookSecret:  WebhookSecretToken(webhookSecret),
 		logger:         logger,
 	}
+}
+
+func (h *Handler) authorizedWebhook(r *http.Request) bool {
+	if h.webhookSecret == "" {
+		return false
+	}
+	got := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
+	if len(got) != len(h.webhookSecret) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(got), []byte(h.webhookSecret)) == 1
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !h.authorizedWebhook(r) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
