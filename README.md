@@ -52,9 +52,12 @@ For local Telegram webhook testing, tunnel the Mac (`ngrok http 8080`) and set w
 From your Mac (SSH key must already work on the droplet):
 
 ```bash
-# ensure .env has real OPENAI_API_KEY, TELEGRAM_BOT_TOKEN, strong API_SECRET/JWT_SECRET/POSTGRES_PASSWORD
+# copy live secrets once, then deploy (builds on Mac, packages on droplet — ~1–2 min)
+scp -i ~/.ssh/your_key root@68.183.77.29:/opt/calories-tracker/.env .env.droplet
 make deploy HOST=68.183.77.29 USER=root SSH_KEY=~/.ssh/your_key
 ```
+
+`make deploy` builds the Linux binary + web assets on your Mac, then the droplet only packages images (no 15‑min remote compile). Use `make deploy-remote-build …` only if you must compile on the server.
 
 Defaults: `HOST=68.183.77.29`, `USER=root`, remote dir `/opt/calories-tracker`.
 

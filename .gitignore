@@ -1,5 +1,6 @@
 # Binaries
 /bin/
+/bot
 /cmd/bot/bot
 *.exe
 *.test

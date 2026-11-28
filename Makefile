@@ -1,4 +1,4 @@
-.PHONY: db-up db-down run test web-dev web-build env-local prod-up prod-down prod-logs set-webhook deploy
+.PHONY: db-up db-down run test web-dev web-build env-local prod-up prod-down prod-logs set-webhook deploy deploy-remote-build
 
 db-up:
 	docker-compose up -d
@@ -37,4 +37,8 @@ set-webhook:
 
 deploy:
 	@chmod +x ./scripts/deploy-droplet.sh
-	@DROPLET_HOST="$(HOST)" DROPLET_USER="$(USER)" DROPLET_SSH_KEY="$(SSH_KEY)" ./scripts/deploy-droplet.sh
+	@DROPLET_HOST="$(HOST)" DROPLET_USER="$(USER)" DROPLET_SSH_KEY="$(SSH_KEY)" DEPLOY_MODE=prebuilt ./scripts/deploy-droplet.sh
+
+deploy-remote-build:
+	@chmod +x ./scripts/deploy-droplet.sh
+	@DROPLET_HOST="$(HOST)" DROPLET_USER="$(USER)" DROPLET_SSH_KEY="$(SSH_KEY)" DEPLOY_MODE=remote ./scripts/deploy-droplet.sh

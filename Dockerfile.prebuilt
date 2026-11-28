@@ -1,0 +1,12 @@
+FROM alpine:3.21
+ARG SENTRY_RELEASE=
+ENV SENTRY_RELEASE=$SENTRY_RELEASE
+RUN apk add --no-cache ca-certificates tzdata
+WORKDIR /app
+COPY bot /app/bot
+COPY migrations /app/migrations
+ENV MIGRATIONS_PATH=/app/migrations
+ENV HTTP_ADDR=:8080
+EXPOSE 8080
+USER nobody
+ENTRYPOINT ["/app/bot"]

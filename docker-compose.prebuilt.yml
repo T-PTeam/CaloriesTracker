@@ -1,0 +1,9 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.prebuilt
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile.prebuilt
