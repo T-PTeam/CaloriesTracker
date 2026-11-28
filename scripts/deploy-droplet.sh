@@ -4,23 +4,39 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-HOST="${DROPLET_HOST:-142.93.168.81}"
+HOST="${DROPLET_HOST:-calories}"
 USER="${DROPLET_USER:-root}"
 REMOTE_DIR="${DROPLET_DIR:-/opt/calories-tracker}"
-SSH_KEY="${DROPLET_SSH_KEY:-$HOME/.ssh/id_ed25519}"
+SSH_KEY="${DROPLET_SSH_KEY:-}"
 ENV_FILE="${DROPLET_ENV_FILE:-}"
 MODE="${DEPLOY_MODE:-prebuilt}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes)
+if [[ -z "$SSH_KEY" ]]; then
+  if [[ -f "$HOME/.ssh/cashnova_do" ]]; then
+    SSH_KEY="$HOME/.ssh/cashnova_do"
+  elif [[ -f "$HOME/.ssh/id_ed25519" ]]; then
+    SSH_KEY="$HOME/.ssh/id_ed25519"
+  fi
+fi
 if [[ -n "$SSH_KEY" && -f "$SSH_KEY" ]]; then
   SSH_OPTS+=(-i "$SSH_KEY")
 fi
 
-ssh_cmd() {
-  ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "$@"
+# Prefer ssh Host alias (see ~/.ssh/config Host calories) when HOST has no dots.
+ssh_target() {
+  if [[ "$HOST" == *.* ]]; then
+    printf '%s@%s' "$USER" "$HOST"
+  else
+    printf '%s' "$HOST"
+  fi
 }
 
-echo "Deploying to ${USER}@${HOST}:${REMOTE_DIR} (mode=${MODE})"
+ssh_cmd() {
+  ssh "${SSH_OPTS[@]}" "$(ssh_target)" "$@"
+}
+
+echo "Deploying to $(ssh_target):${REMOTE_DIR} (mode=${MODE})"
 echo "Leaving other projects (e.g. cashnove) untouched."
 
 if [[ -z "$ENV_FILE" ]]; then
@@ -37,7 +53,8 @@ fi
 if grep -qE 'sk-your-openai-key|123456:replace-me|replace-with-strong' "$ENV_FILE"; then
   echo "Refusing deploy: ${ENV_FILE} still has placeholder secrets."
   echo "Copy live secrets first:"
-  echo "  scp -i ${SSH_KEY} ${USER}@${HOST}:${REMOTE_DIR}/.env .env.droplet"
+  echo "  scp $(ssh_target):${REMOTE_DIR}/.env .env.droplet"
+  echo "  # or from the old CashNova box: scp cashnova:/opt/calories-tracker/.env .env.droplet"
   exit 1
 fi
 
@@ -78,6 +95,7 @@ if [[ "$MODE" == "prebuilt" ]]; then
   COMPOSE_FILES+=(-f docker-compose.prebuilt.yml)
 fi
 
+TARGET="$(ssh_target)"
 ssh_cmd "mkdir -p '${REMOTE_DIR}'"
 
 RSYNC_SSH="ssh ${SSH_OPTS[*]}"
@@ -96,9 +114,9 @@ fi
 rsync -az --delete \
   "${RSYNC_EXCLUDES[@]}" \
   -e "$RSYNC_SSH" \
-  ./ "${USER}@${HOST}:${REMOTE_DIR}/"
+  ./ "${TARGET}:${REMOTE_DIR}/"
 
-scp "${SSH_OPTS[@]}" "$ENV_FILE" "${USER}@${HOST}:${REMOTE_DIR}/.env"
+scp "${SSH_OPTS[@]}" "$ENV_FILE" "${TARGET}:${REMOTE_DIR}/.env"
 
 COMPOSE_ARGS="${COMPOSE_FILES[*]}"
 

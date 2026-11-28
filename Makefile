@@ -42,3 +42,9 @@ deploy:
 deploy-remote-build:
 	@chmod +x ./scripts/deploy-droplet.sh
 	@DROPLET_HOST="$(HOST)" DROPLET_USER="$(USER)" DROPLET_SSH_KEY="$(SSH_KEY)" DEPLOY_MODE=remote ./scripts/deploy-droplet.sh
+
+ssh-calories:
+	@ssh calories
+
+ssh-cashnova:
+	@ssh cashnova

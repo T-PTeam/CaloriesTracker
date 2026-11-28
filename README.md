@@ -51,17 +51,20 @@ For local Telegram webhook testing, tunnel the Mac (`ngrok http 8080`) and set w
 
 From your Mac (SSH key must already work on the droplet):
 
+SSH hosts (already in `~/.ssh/config`): `ssh calories` → `142.93.168.81`, `ssh cashnova` → old shared box.
+
+**Port 22 must be open** on the droplet (DigitalOcean → Networking → Firewalls → allow SSH, or no firewall blocking 22). Add your public key (`~/.ssh/cashnova_do.pub` or `id_ed25519.pub`) when creating the droplet / via Recovery Console → `~/.ssh/authorized_keys`.
+
 ```bash
 # copy live secrets from the OLD shared box once, then deploy to the NEW calories droplet
-scp -i ~/.ssh/your_key root@68.183.77.29:/opt/calories-tracker/.env .env.droplet
-# point URLs at the new host (until DNS is moved)
-# edit .env.droplet: WEB_APP_URL / PUBLIC_API_URL / CORS as needed
-make deploy HOST=142.93.168.81 USER=root SSH_KEY=~/.ssh/your_key
+scp cashnova:/opt/calories-tracker/.env .env.droplet
+# edit .env.droplet URLs for the new host if needed, then:
+make deploy
 ```
 
-`make deploy` builds the Linux binary + web assets on your Mac, then the droplet only packages images (no 15‑min remote compile). Use `make deploy-remote-build …` only if you must compile on the server.
+`make deploy` builds the Linux binary + web assets on your Mac, then the droplet only packages images (no 15‑min remote compile). Use `make deploy-remote-build` only if you must compile on the server.
 
-Defaults: `HOST=142.93.168.81`, `USER=root`, remote dir `/opt/calories-tracker`.
+Defaults: SSH host `calories` (`142.93.168.81`), remote dir `/opt/calories-tracker`.
 
 Stack: Postgres + Redis + API + nginx web (`docker-compose.prod.yml`, default `WEB_PORT=8088`).
 
