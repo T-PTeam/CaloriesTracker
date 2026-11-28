@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-HOST="${DROPLET_HOST:-68.183.77.29}"
+HOST="${DROPLET_HOST:-142.93.168.81}"
 USER="${DROPLET_USER:-root}"
 REMOTE_DIR="${DROPLET_DIR:-/opt/calories-tracker}"
 SSH_KEY="${DROPLET_SSH_KEY:-$HOME/.ssh/id_ed25519}"

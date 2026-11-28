@@ -52,19 +52,21 @@ For local Telegram webhook testing, tunnel the Mac (`ngrok http 8080`) and set w
 From your Mac (SSH key must already work on the droplet):
 
 ```bash
-# copy live secrets once, then deploy (builds on Mac, packages on droplet — ~1–2 min)
+# copy live secrets from the OLD shared box once, then deploy to the NEW calories droplet
 scp -i ~/.ssh/your_key root@68.183.77.29:/opt/calories-tracker/.env .env.droplet
-make deploy HOST=68.183.77.29 USER=root SSH_KEY=~/.ssh/your_key
+# point URLs at the new host (until DNS is moved)
+# edit .env.droplet: WEB_APP_URL / PUBLIC_API_URL / CORS as needed
+make deploy HOST=142.93.168.81 USER=root SSH_KEY=~/.ssh/your_key
 ```
 
 `make deploy` builds the Linux binary + web assets on your Mac, then the droplet only packages images (no 15‑min remote compile). Use `make deploy-remote-build …` only if you must compile on the server.
 
-Defaults: `HOST=68.183.77.29`, `USER=root`, remote dir `/opt/calories-tracker`.
+Defaults: `HOST=142.93.168.81`, `USER=root`, remote dir `/opt/calories-tracker`.
 
-Stack: Postgres + API + nginx web on port **80** (`docker-compose.prod.yml`).
+Stack: Postgres + Redis + API + nginx web (`docker-compose.prod.yml`, default `WEB_PORT=8088`).
 
-- Dashboard: `http://68.183.77.29/`
-- Health: `http://68.183.77.29/api/health`
+- Dashboard: `http://142.93.168.81:8088/`
+- Health: `http://142.93.168.81:8088/api/health`
 
 Telegram **requires HTTPS** for webhooks. Point a domain at the droplet, put TLS in front (Caddy/Nginx + Let’s Encrypt), then:
 
