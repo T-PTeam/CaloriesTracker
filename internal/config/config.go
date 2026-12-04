@@ -32,8 +32,13 @@ type Config struct {
 func Load() (Config, error) {
 	apiSecret := os.Getenv("API_SECRET")
 	webAppURL := getEnv("WEB_APP_URL", "https://calories.fittracker.store")
+	httpAddr := getEnv("HTTP_ADDR", ":8080")
+	if port := os.Getenv("PORT"); port != "" {
+		httpAddr = ":" + strings.TrimPrefix(port, ":")
+	}
+
 	cfg := Config{
-		HTTPAddr:                getEnv("HTTP_ADDR", ":8080"),
+		HTTPAddr:                httpAddr,
 		DatabaseURL:             os.Getenv("DATABASE_URL"),
 		OpenAIAPIKey:            os.Getenv("OPENAI_API_KEY"),
 		OpenAIModel:             getEnv("OPENAI_MODEL", "gpt-4o"),
